@@ -3,6 +3,7 @@
 // Nur angemeldete Familienmitglieder dürfen die Funktion nutzen (Prüfung im Code, „Verify JWT“ kann aus bleiben).
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { book, gateResponse } from '../_shared/kontingent.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -58,10 +59,11 @@ Deno.serve(async req => {
       ok = !!mine?.length;
     }
     if (!ok) return new Response(JSON.stringify({ error: 'Nicht angemeldet' }), { status: 401, headers: { ...cors, 'Content-Type': 'application/json' } });
-    // KI nur in FamTO Pro; die App nutzt dann die einfache Erkennung auf dem Handy
-    const pro = await createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } })
-      .rpc('ai_allowed', display_token ? { p_display: display_token } : widget_token ? { p_widget: widget_token } : {});
-    if (pro.data !== true) return new Response(JSON.stringify({ error: 'Die KI-Funktionen gibt es in FamTO Pro.', pro: true }), { status: 402, headers: { ...cors, 'Content-Type': 'application/json' } });
+    // KI nur in FamTO Pro mit KI-Guthaben; sonst nutzt die App die einfache Erkennung auf dem Handy
+    const aisb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
+    const who = display_token ? { p_display: String(display_token) } : widget_token ? { p_widget: String(widget_token) } : {};
+    const stop = await gateResponse(aisb, who);
+    if (stop) return stop;
     // Foto: verkleinertes JPEG als Base64 vom Handy
     const img = image && typeof image.data === 'string' && image.data.length < 4_000_000 && /^image\/(jpeg|png|webp)$/.test(image.type) ? image : null;
     if (typeof text !== 'string' || text.length > 500 || (!text.trim() && !img)) throw new Error('Kein Text');
@@ -92,6 +94,7 @@ Steht nirgends ein Termin (kein Datum, kein Wochentag, keine Uhrzeit, kein Anlas
       }]
     });
 
+    await book(aisb, 'parse-event', response, who);
     if (response.stop_reason === 'refusal') throw new Error('abgelehnt');
     const block = response.content.find(b => b.type === 'text');
     if (!block || block.type !== 'text') throw new Error('Keine Antwort');

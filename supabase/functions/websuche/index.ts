@@ -5,6 +5,7 @@
 // Höchstens 20 Websuchen pro Familie und Tag (Datenbankfunktion web_quota).
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { book, gateResponse } from '../_shared/kontingent.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
@@ -102,8 +103,9 @@ Deno.serve(async req => {
     const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer /, ''));
     const { data: mine } = u.user ? await sb.from('members').select('id').eq('user_id', u.user.id).eq('active', true).limit(1) : { data: null };
     if (!mine?.length) return json({ error: 'Nicht angemeldet' }, 401);
-    const { data: pro } = await sb.rpc('ai_allowed', {});
-    if (pro !== true) return json({ error: 'Die KI-Funktionen gibt es in FamTO Pro.', pro: true }, 402);
+    // FamTO Pro mit KI-Guthaben in diesem Monat
+    const stop = await gateResponse(sb);
+    if (stop) return stop;
     if (typeof q !== 'string' || !q.trim() || q.length > 500) throw new Error('Keine Frage');
     // Tageslimit der Familie: zählt diese Suche mit und sagt, ob sie noch erlaubt ist
     const { data: ok, error: qe } = await sb.rpc('web_quota', {});
@@ -127,6 +129,7 @@ Beantworte die Frage kurz und genau. Rechne Angaben wie „morgen Vormittag“ i
         output_config: { effort: 'low' },
         system, tools, messages
       });
+      await book(sb, 'websuche', m);
       if (m.stop_reason === 'refusal') throw new Error('abgelehnt');
       messages.push({ role: 'assistant', content: m.content });
       const fin = m.content.find(b => b.type === 'tool_use' && b.name === 'antwort');

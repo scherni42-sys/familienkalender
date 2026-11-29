@@ -2,6 +2,7 @@ import type { ShopIn, ShopItem } from './types';
 import { supabase } from './supabase';
 import { today } from './dates';
 import { isPro, PRO_ONLY } from './store';
+import { leerText } from './kontingent';
 
 // Einkaufszettel: Eingabe zerlegen, doppelte Artikel zusammenführen, Anzeige
 
@@ -113,6 +114,8 @@ async function callShopping(body: Record<string, unknown>, what: string, list: S
   if (error) {
     const res = (error as { context?: Response }).context;
     if (res?.status === 402) throw new Error(`${what} macht die KI. ${PRO_ONLY}`);
+    const leer = await leerText(error);
+    if (leer) throw new Error(leer);
     throw new Error('Claude ist gerade nicht erreichbar. Bitte noch einmal versuchen.');
   }
   const r = data?.list as { found: boolean; kind: 'zettel' | 'rezept'; dish: string; servings: number; items: { name: string; qty: number; unit: string; cat?: string }[] } | undefined;
@@ -131,6 +134,8 @@ export async function cookGuide(dish: string, servings: number | null, items: Sh
   if (error) {
     const res = (error as { context?: Response }).context;
     if (res?.status === 402) throw new Error(`Die Kochanleitung schreibt die KI. ${PRO_ONLY}`);
+    const leer = await leerText(error);
+    if (leer) throw new Error(leer);
     throw new Error('Claude ist gerade nicht erreichbar. Bitte noch einmal versuchen.');
   }
   const g = data?.guide as CookGuide | undefined;

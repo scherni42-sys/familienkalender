@@ -2,6 +2,7 @@
 // und meldet, wo der Bon im Foto liegt, damit die App ihn freistellen kann. Nur für angemeldete Familienmitglieder mit FamTO Pro.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { book, gateResponse } from '../_shared/kontingent.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
@@ -50,8 +51,9 @@ Deno.serve(async req => {
     const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer /, ''));
     const { data: mine } = u.user ? await sb.from('members').select('id, role').eq('user_id', u.user.id).eq('active', true).limit(1) : { data: null };
     if (!mine?.length || mine[0].role === 'guest') return json({ error: 'Nicht angemeldet' }, 401);
-    const { data: pro } = await sb.rpc('ai_allowed', {});
-    if (pro !== true) return json({ error: 'Die KI-Funktionen gibt es in FamTO Pro.', pro: true }, 402);
+    // FamTO Pro mit KI-Guthaben in diesem Monat
+    const stop = await gateResponse(sb);
+    if (stop) return stop;
     const { image, pages, today } = await req.json();
     if (!image || typeof image.data !== 'string' || image.data.length > 6_000_000 || !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(image.type)) throw new Error('Kein Foto');
     // Weitere Seiten einer PDF-Rechnung, die die App selbst zu Bildern gezeichnet hat (wenn die KI die PDF-Datei ablehnt)
@@ -78,6 +80,7 @@ Lies den Verkäufer immer vollständig aus, auch bei Kassenbons: seller.name ist
 Auf Kassenbons stehen Steuersätze oft als Buchstaben (A = 19 %, B = 7 %); ordne sie den Zeilen zu, wenn die Legende auf dem Bon steht.`,
       messages: [{ role: 'user', content: [doc, ...extra, { type: 'text', text: ask }] }]
     });
+    await book(sb, 'receipt', r);
     if (r.stop_reason === 'refusal') throw new Error('abgelehnt');
     const block = r.content.find(b => b.type === 'text');
     if (!block || block.type !== 'text') throw new Error('Keine Antwort');

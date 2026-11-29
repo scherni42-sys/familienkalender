@@ -13,6 +13,7 @@ import { native } from '../lib/native';
 import { alarmOn, getAlarm, renameAlarm, setAlarm, setTone, toggleAlarm, useAlarm, useTones } from '../lib/bdalarm';
 import { ask } from './ask';
 import { setViewer as setCashViewer, viewers as cashViewers } from '../lib/cash';
+import { aiStatus, type AiStatus } from '../lib/kontingent';
 
 type Sub = 'family' | 'basic' | 'colors' | 'bg' | 'bdays' | 'displays' | null;
 const MENU: [Exclude<Sub, null>, string, IconName][] = [
@@ -309,7 +310,35 @@ function PlanRow({ isAdmin }: { isAdmin: boolean }) {
     <label className="setrow"><span><Icon name="spark" /> Tarif: <b>{pro ? 'FamTO Pro' : 'FamTO'}</b>{f.tester && <span className="pro-tag">Test</span>}</span>
       {f.tester && isAdmin && <input type="checkbox" className="sw" checked={pro} disabled={busy} aria-label="FamTO Pro zum Testen ein- oder ausschalten" onChange={e => flip(e.target.checked)} />}</label>
     <span className="note">{pro ? 'Mit KI: Zaubertaste (Claude fragen), Termine aus Sprache und Fotos, Belege auslesen, Internetsuche für Orte.' : 'Alles Wichtige ohne KI. Mit FamTO Pro kommt die Zaubertaste dazu: Claude beantwortet Fragen, erkennt Termine aus Sprache und Fotos und liest Belege aus.'}</span>
+    {pro && <AiCredit fam={f.id} isAdmin={isAdmin} />}
   </>;
+}
+
+// KI-Guthaben des Monats als Balken (wie eine Akkuanzeige: voll = viel übrig); der Admin sieht zusätzlich, wer wie viel verbraucht hat
+function AiCredit({ fam, isAdmin }: { fam: string; isAdmin: boolean }) {
+  const [st, setSt] = useState<AiStatus | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { let on = true; void aiStatus(fam).then(x => { if (on) setSt(x); }); return () => { on = false; }; }, [fam]);
+  if (!st) return null;
+  const total = st.budget + st.extra;
+  const usedPct = total > 0 ? Math.min(100, Math.round(st.used / total * 100)) : 100;
+  const left = 100 - usedPct;
+  const month = MON[Number(st.month.slice(5, 7)) - 1] ?? '';
+  const nextMonth = MON[Number(st.month.slice(5, 7)) % 12];
+  const tone = usedPct >= 100 ? 'var(--danger, #c0392b)' : usedPct >= 80 ? 'var(--warn)' : 'var(--accent)';
+  return <div className="setrow" style={{ display: 'grid', gap: 6 }}>
+    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span><Icon name="spark" /> KI-Guthaben {month}</span><b style={{ color: usedPct >= 80 ? tone : undefined }}>{left} % übrig</b></span>
+    <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={left} aria-label={`KI-Guthaben: ${left} % übrig`} style={{ height: 10, borderRadius: 999, background: 'var(--surface)', overflow: 'hidden', border: '1px solid var(--line)' }}>
+      <div style={{ width: `${left}%`, height: '100%', background: tone, borderRadius: 999 }} />
+    </div>
+    <span className="note">{usedPct >= 100 ? `Aufgebraucht. Die KI-Knöpfe sind bis zum 1. ${nextMonth} pausiert, alles andere läuft normal weiter.`
+      : usedPct >= 80 ? `Fast aufgebraucht. Am 1. ${nextMonth} ist das Guthaben wieder voll.`
+      : `Gilt für die ganze Familie. Am 1. ${nextMonth} ist es wieder voll.`}{st.extra > 0 ? ' Nachgekauftes Guthaben ist eingerechnet.' : ''}</span>
+    {isAdmin && !!st.members?.length && <>
+      <button type="button" className="small-btn" style={{ justifySelf: 'start' }} onClick={() => setOpen(!open)}>{open ? 'Verbrauch ausblenden' : 'Wer hat wie viel verbraucht?'}</button>
+      {open && st.members.map(m => <span key={m.name} className="note" style={{ display: 'flex', justifyContent: 'space-between' }}><span>{m.name}</span><span>{total > 0 ? Math.max(1, Math.round(m.used / total * 100)) : 0} %</span></span>)}
+    </>}
+  </div>;
 }
 
 function MicStartRow() {

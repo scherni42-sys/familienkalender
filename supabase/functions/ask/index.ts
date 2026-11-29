@@ -3,6 +3,7 @@
 // Die App schickt nur die Termine, Geburtstage und Belege mit, die die fragende Person ohnehin sehen darf.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { book, gateResponse } from '../_shared/kontingent.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
@@ -44,8 +45,9 @@ Deno.serve(async req => {
     const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer /, ''));
     const { data: mine } = u.user ? await sb.from('members').select('id').eq('user_id', u.user.id).eq('active', true).limit(1) : { data: null };
     if (!mine?.length) return json({ error: 'Nicht angemeldet' }, 401);
-    const { data: pro } = await sb.rpc('ai_allowed', {});
-    if (pro !== true) return json({ error: 'Die KI-Funktionen gibt es in FamTO Pro.', pro: true }, 402);
+    // FamTO Pro mit KI-Guthaben in diesem Monat
+    const stop = await gateResponse(sb);
+    if (stop) return stop;
     if (typeof q !== 'string' || !q.trim() || q.length > 500) throw new Error('Keine Frage');
     if (!Array.isArray(events) || events.length > 2500) throw new Error('Zu viele Termine');
     if (!Array.isArray(receipts) || receipts.length > 600) throw new Error('Zu viele Belege');
@@ -95,6 +97,7 @@ Regeln:
       messages: [{ role: 'user', content: q.trim() }]
     });
 
+    await book(sb, 'ask', response);
     if (response.stop_reason === 'refusal') throw new Error('abgelehnt');
     const block = response.content.find(b => b.type === 'text');
     if (!block || block.type !== 'text') throw new Error('Keine Antwort');

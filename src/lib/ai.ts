@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { addDays, fromIso, hm, nowMin, today, WDS } from './dates';
 import { list as cashList, familyPart, type Receipt } from './cash';
 import { isPro, PRO_ONLY } from './store';
+import { leerText } from './kontingent';
 
 // Foto verkleinern (längste Seite 1280 px, JPEG), damit es schnell hochlädt
 export async function shrinkPhoto(file: File): Promise<{ type: string; data: string }> {
@@ -69,6 +70,8 @@ export async function parseSpoken(text: string, me: string, members: Pick<Member
     let why = err instanceof Error ? err.message : String(err);
     const res = (err as { context?: Response }).context;
     if (res?.status === 402) return { ...local, source: 'local', why: 'pro' };
+    const leer = await leerText(err);
+    if (leer) return { ...local, source: 'local', why: leer };
     if (res && typeof res.json === 'function') {
       try { const b = await res.json(); why = `${res.status}: ${b?.error ?? b?.message ?? why}`; } catch { why = `HTTP ${res.status}`; }
     }
@@ -93,7 +96,7 @@ export async function suggestPlaces(q: string, home: string, web = false): Promi
   if (!supabase) return web ? [{ name: q, addr: 'Holstenstraße 1, 24103 Kiel' }] : /sport/i.test(q) ? [{ name: 'Sportplatz Nord', addr: 'Projensdorfer Str. 300, 24106 Kiel' }, { name: 'Sportplatz Süd', addr: 'Hamburger Chaussee 20, 24113 Kiel' }] : [];
   if (web && !isPro()) throw new Error(`Die Internetsuche macht die KI. ${PRO_ONLY}`);
   const { data, error } = await supabase.functions.invoke('travel-time', { body: web ? { web: q, home } : { suggest: q, home } });
-  if (error) throw new Error((error as { context?: Response }).context?.status === 402 ? PRO_ONLY : 'Suche gerade nicht möglich');
+  if (error) throw new Error((error as { context?: Response }).context?.status === 402 ? PRO_ONLY : await leerText(error) ?? 'Suche gerade nicht möglich');
   return data?.hits ?? [];
 }
 
@@ -138,6 +141,8 @@ export async function askClaude(q: string, me: string, members: Member[], events
   const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Claude antwortet gerade nicht. Bitte gleich noch einmal.')), 60000));
   const { data, error } = await Promise.race([call, timeout]);
   if (error || !data?.result) {
+    const leer = await leerText(error);
+    if (leer) throw new Error(leer);
     const res = (error as { context?: Response } | null)?.context;
     let why = data?.error ?? (error instanceof Error ? error.message : 'keine Antwort');
     if (res && typeof res.json === 'function') { try { const b = await res.json(); why = b?.error ?? why; } catch { /* egal */ } }

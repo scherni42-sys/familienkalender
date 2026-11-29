@@ -3,6 +3,7 @@
 // guide: kurze Kochanleitung zu einem Gericht vom Zettel, passend zu den eingekauften Zutaten und der Personenzahl. Artikel, die schon auf dem Zettel stehen, bekommen genau den Namen von dort, damit die App sie zusammenführt.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { book, gateResponse } from '../_shared/kontingent.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
@@ -49,8 +50,9 @@ Deno.serve(async req => {
     const { data: u } = await sb.auth.getUser(auth.replace(/^Bearer /, ''));
     const { data: mine } = u.user ? await sb.from('members').select('id, role').eq('user_id', u.user.id).eq('active', true).limit(1) : { data: null };
     if (!mine?.length || mine[0].role === 'guest') return json({ error: 'Nicht angemeldet' }, 401);
-    const { data: pro } = await sb.rpc('ai_allowed', {});
-    if (pro !== true) return json({ error: 'Die KI-Funktionen gibt es in FamTO Pro.', pro: true }, 402);
+    // FamTO Pro mit KI-Guthaben in diesem Monat
+    const stop = await gateResponse(sb);
+    if (stop) return stop;
     const { image, known, dish, servings, guide, items } = await req.json();
     // Kochanleitung: nur Text, kein Foto
     if (guide && typeof dish === 'string' && dish.trim()) {
@@ -64,6 +66,7 @@ Deno.serve(async req => {
 Halte dich an die eingekauften Zutaten und Mengen; Grundzutaten wie Salz, Pfeffer, Öl und Wasser darfst du dazunehmen. Schritte kurz und konkret, mit Temperatur und Zeit.`,
         messages: [{ role: 'user', content: `Gericht: ${dish.trim().slice(0, 120)}, für ${people} Personen.\nEingekauft: ${list.length ? list.join('; ') : '(keine Liste)'}` }]
       });
+      await book(sb, 'shopping', g);
       if (g.stop_reason === 'refusal') throw new Error('abgelehnt');
       const gb = g.content.find(b => b.type === 'text');
       if (!gb || gb.type !== 'text') throw new Error('Keine Antwort');
@@ -87,6 +90,7 @@ Steht ein Artikel schon auf dem Zettel der Familie, auch in anderer Schreibweise
         ? `Stell die Zutaten für den Einkauf zusammen: ${cook}, für ${people} Personen.`
         : [{ type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }, { type: 'text', text: 'Lies die Artikel für den Einkaufszettel aus.' }] }]
     });
+    await book(sb, 'shopping', r);
     if (r.stop_reason === 'refusal') throw new Error('abgelehnt');
     const block = r.content.find(b => b.type === 'text');
     if (!block || block.type !== 'text') throw new Error('Keine Antwort');

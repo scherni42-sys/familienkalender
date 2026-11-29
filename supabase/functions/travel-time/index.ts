@@ -3,6 +3,7 @@
 // Ohne Schlüssel: OpenStreetMap (Photon, Nominatim) und OSRM.
 // Zugriff: angemeldete Nutzer (Web-App) oder ein persönlicher Widget-Code (Android-App).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { book, gateResponse, type Who } from '../_shared/kontingent.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
 const cors = {
@@ -71,13 +72,14 @@ async function suggest(q: string, home?: string): Promise<Hit[]> {
 }
 
 // Nichts in OpenStreetMap: im Internet suchen lassen (z. B. Arztpraxen)
-async function webFind(q: string, home?: string): Promise<Hit[]> {
+async function webFind(q: string, home: string | undefined, onMsg: (m: unknown) => Promise<void>): Promise<Hit[]> {
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content:
     `Finde die Postanschrift von: „${q}“${home ? ` (wahrscheinlich in der Nähe von ${home})` : ''}. ` +
     'Suche im Internet. Antworte am Ende mit genau einer Zeile JSON: {"name": "...", "addr": "Straße Hausnummer, PLZ Ort"} oder {"addr": ""}, wenn du nichts Sicheres findest.' }];
   for (let i = 0; i < 3; i++) {
     const m = await client.messages.create({ model: 'claude-sonnet-5-5', max_tokens: 2000, tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }], messages });
+    await onMsg(m);
     if (m.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: m.content }); continue; }
     const text = m.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n');
     const js = text.match(/\{[^{}]*"addr"[^{}]*\}/g)?.pop();
@@ -143,12 +145,13 @@ Deno.serve(async req => {
     if (body.suggest && GKEY) { const g = await gSearch(String(body.suggest).slice(0, 120), body.home ? String(body.home).slice(0, 200) : undefined); if (g) { console.log('google places ok', g.length); return json({ hits: g, src: 'google' }); } }
     if (body.suggest) return json({ hits: await suggest(String(body.suggest).slice(0, 120), body.home ? String(body.home).slice(0, 200) : undefined) });
     if (body.web) {
-      // Internetsuche macht die KI, also nur in FamTO Pro
+      // Internetsuche macht die KI, also nur in FamTO Pro mit KI-Guthaben
       const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } });
-      const { data: pro } = await sb.rpc('ai_allowed', body.widget_token ? { p_widget: String(body.widget_token) } : {});
-      if (pro !== true) return json({ error: 'Die KI-Funktionen gibt es in FamTO Pro.', pro: true }, 402);
+      const who: Who = body.widget_token ? { p_widget: String(body.widget_token) } : {};
+      const stop = await gateResponse(sb, who);
+      if (stop) return stop;
+      return json({ hits: await webFind(String(body.web).slice(0, 160), body.home ? String(body.home).slice(0, 200) : undefined, m => book(sb, 'travel-time', m, who)) });
     }
-    if (body.web) return json({ hits: await webFind(String(body.web).slice(0, 160), body.home ? String(body.home).slice(0, 200) : undefined) });
     // Adresse zu einem Ortsnamen suchen, z. B. „Mediamarkt Kiel Citti-Park“
     if (body.find) {
       const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=de,at,ch,dk,nl&q=${encodeURIComponent(String(body.find).slice(0, 200))}`;

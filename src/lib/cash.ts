@@ -1,6 +1,7 @@
 // Kassenbuch: Kassenbons mit Foto und Positionen (privat oder Familie). In der Testversion nur im Speicher.
 import { isPro, store } from './store';
 import { supabase } from './supabase';
+import { leerText } from './kontingent';
 import { today } from './dates';
 import { native } from './native';
 
@@ -188,6 +189,8 @@ export async function read(image: { type: string; data: string }, pages?: string
   if (!isPro()) throw new ProError('Belege automatisch auslesen gibt es in FamTO Pro. Trag den Beleg einfach von Hand ein.');
   const { data, error } = await supabase.functions.invoke('receipt', { body: { image, ...(pages?.length ? { pages } : {}), today: today() } });
   if ((error as { context?: Response } | null)?.context?.status === 402) throw new ProError('Belege automatisch auslesen gibt es in FamTO Pro. Trag den Beleg einfach von Hand ein.');
+  const leer = error ? await leerText(error) : null;
+  if (leer) throw new ProError(leer);
   if (error || !data?.receipt) throw new Error('Der Bon ließ sich nicht lesen. Du kannst ihn von Hand eintragen.');
   return data.receipt as ReadResult;
 }
