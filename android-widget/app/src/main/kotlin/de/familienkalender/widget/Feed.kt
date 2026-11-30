@@ -467,7 +467,7 @@ object Feed {
             }
             // Vergangener Tag beim Blättern: nur „frei“, ohne Eintragen
             if (d < today) { if (shown == 0) out += Row(Kind.NOTE, "frei"); return }
-            if (shown == 0) out += Row(Kind.NOTE, none ?: if (isToday) "Keine Familientermine mehr" else "Keine Familientermine", open = "new:$d")
+            if (shown == 0) out += Row(Kind.NOTE, none ?: "Keine Termine", open = "new:$d")
             // Wochenvorschau: an Tagen mit Terminen eine eigene Zeile für einen weiteren Termin
             else if (none != null) out += Row(Kind.NOTE, "＋ Termin", open = "new:$d")
         }

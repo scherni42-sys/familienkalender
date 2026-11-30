@@ -113,8 +113,8 @@ export function Display({ token }: { token: string }) {
       out.push(row(e, past, true));
     }
     const hidden = l.filter(hidePast).length;
-    if (!l.length && !bdOn(feed.birthdays, day).length) return [<div key="e" className="w-empty">Heute keine Familientermine</div>];
-    if (hidden && hidden === l.length && !bdOn(feed.birthdays, day).length) return [<div key="e" className="w-empty">Heute keine weiteren Familientermine</div>];
+    if (!l.length && !bdOn(feed.birthdays, day).length) return [<div key="e" className="w-empty">Heute keine Termine</div>];
+    if (hidden && hidden === l.length && !bdOn(feed.birthdays, day).length) return [<div key="e" className="w-empty">Heute keine weiteren Termine</div>];
     return out;
   })();
   const dayList = (d: string) => { const l = list(d); return [...bdRow(d), ...(l.length ? l.map(e => e.all_day ? ad(e, d) : row(e, false)) : [<div key="f" className="w-empty">Frei</div>])]; };
@@ -228,7 +228,7 @@ export function Display({ token }: { token: string }) {
       if (!rows.length && !bds.length && wk !== 0) return <div key={d} className="t-day free"><h3>{lbl(d)} <span>frei</span></h3></div>;
       return <div key={d} className="t-day"><h3>{lbl(d)}</h3>
         {bds.map(b => <div key={b.id} className="t-ev bd" style={cvar('#c2477a')} onClick={() => setBdOpen(true)} role="button" tabIndex={0}><time><Icon name="cake" /></time><div className="tt"><b>{b.name}</b><small> hat Geburtstag{b.age ? ` · wird ${b.age}` : ''}</small></div></div>)}
-        {rows.length ? rows : !bds.length && <div className="w-empty">{d === day && l.length ? 'Keine weiteren Familientermine' : 'Keine Familientermine'}</div>}</div>;
+        {rows.length ? rows : !bds.length && <div className="w-empty">{d === day && l.length ? 'Keine weiteren Termine' : 'Keine Termine'}</div>}</div>;
     });
     const shown = msgs.slice(0, fitN);
     const touch = feed.touch;
@@ -276,7 +276,7 @@ function Mini({ feed, day, now }: { feed: DisplayFeed; day: string; now: number 
   return (
     <div className="mini">
       <div className="mini-h"><b>Heute</b><span>{WDS[d.getDay()]} {d.getDate()}. {MON[d.getMonth()]}</span></div>
-      {evs.length === 0 && <div className="mini-empty">Keine Familientermine</div>}
+      {evs.length === 0 && <div className="mini-empty">Keine Termine</div>}
       {evs.map(e => (
         <div key={e.id} className={`mini-ev${!e.all_day && e.end_min <= now ? ' past' : ''}`} style={cvar(e.color ?? (e.persons.length ? color(e.persons[0]) : '#7a8590'))}>
           <time>{e.all_day ? 'ganzt.' : hm(e.start_min)}</time>
