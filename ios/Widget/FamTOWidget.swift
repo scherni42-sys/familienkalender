@@ -137,9 +137,9 @@ struct WidgetView: View {
                 }
             }
             if let n = entry.note { Text(n).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
-            section("Heute", entry.today, empty: "Keine Familientermine mehr", max: family == .systemLarge ? 5 : family == .systemMedium ? 3 : 3)
+            section("Heute", entry.today, empty: "Keine Termine", max: family == .systemLarge ? 5 : family == .systemMedium ? 3 : 3)
             if family == .systemLarge {
-                section("Morgen", entry.tomorrow, empty: "Keine Familientermine", max: 3)
+                section("Morgen", entry.tomorrow, empty: "Keine Termine", max: 3)
                 Text("Board").font(.caption.bold()).foregroundStyle(.secondary).padding(.top, 4)
                 if entry.board.isEmpty { Text("Keine Nachrichten").font(.caption).foregroundStyle(.secondary) }
                 ForEach(entry.board.prefix(3)) { m in
