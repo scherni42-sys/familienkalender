@@ -37,14 +37,16 @@ const subs = new Set<() => void>();
 export function askInvite(id: string | null) { openId = id; subs.forEach(f => f()); }
 const useOpen = () => useSyncExternalStore(cb => { subs.add(cb); return () => { subs.delete(cb); }; }, () => openId);
 
-export function InviteAsk() {
+export function InviteAsk({ open }: { open?: (id: string) => void } = {}) {
   const snap = useSnapshot();
   const id = useOpen();
   const e = id ? snap.events.find(x => x.id === id) : undefined;
   if (!id) return null;
   const close = () => askInvite(null);
   if (!e) return null; // beim Start aus dem Widget: erscheint, sobald die Termine geladen sind
-  if (extAnswer(e)) return <ExtAsk e={e} close={close} />;
+  // „Alle Details“: Zusagen-Fenster schließen und die normale Termin-Ansicht öffnen
+  const details = open ? () => { close(); open(e.id); } : undefined;
+  if (extAnswer(e)) return <ExtAsk e={e} close={close} details={details} />;
   const by = nameOf(snap.members, e.persons_by ?? e.owner);
   const mine = snap.me ? personAnswer(e, snap.me) : undefined;
   const answer = (ok: boolean) => { close(); store.personAnswer(e.id, ok).then(() => toast(`${ok ? 'Zugesagt' : 'Abgesagt'}. ${by} bekommt Bescheid.`), fail); };
@@ -54,6 +56,8 @@ export function InviteAsk() {
         <span className="inv-head">Einladung</span>
         <b>{e.title}</b>
         <div>{whenText(e)}{e.place ? ` · ${e.place}` : ''}</div>
+        {e.notes.trim() && <div className="inv-notes">{links(e.notes.trim())}</div>}
+        {details && <button type="button" className="inv-more" onClick={details}>Alle Details</button>}
         <div className="inv-by">{by} hat dich eingetragen.{mine === true ? ' Du hast zugesagt.' : mine === false ? ' Du hast abgesagt.' : ''}</div>
         <div className="inv-btns">
           <button type="button" className="btn" onClick={() => answer(true)}>Zusagen</button>
@@ -67,8 +71,8 @@ export function InviteAsk() {
 // Einladung aus Outlook beantworten. Am eigenen Android-Handy trägt die App die Antwort sofort in den Handy-Kalender ein,
 // Outlook schickt sie von dort an den Absender. Sonst (Board, PC, iPhone) merkt FamTO sie sich, und das Handy trägt sie beim
 // nächsten Abgleich ein (spätestens nach 10 Minuten, wenn das Widget sich aktualisiert).
-function ExtAsk({ e, close }: { e: CalEvent; close: () => void }) {
-  const x = e as CalEvent & Ext;
+function ExtAsk({ e, close, details }: { e: CalEvent; close: () => void; details?: () => void }) {
+  const x = e as CalEvent & Ext & { ext_org?: string | null };
   const from = x.ext_id?.startsWith('w:') ? 'Outlook' : 'deinem Kalender';
   const now = x.ext_rsvp_want || x.ext_rsvp;
   const answer = async (a: 'yes' | 'no') => {
@@ -92,6 +96,9 @@ function ExtAsk({ e, close }: { e: CalEvent; close: () => void }) {
         <span className="inv-head">Einladung aus {from}</span>
         <b>{e.title}</b>
         <div>{whenText(e)}{e.place ? ` · ${e.place}` : ''}</div>
+        {x.ext_org && <div className="inv-by">Von {x.ext_org}</div>}
+        {e.notes.trim() && <div className="inv-notes">{links(e.notes.trim())}</div>}
+        {details && <button type="button" className="inv-more" onClick={details}>Alle Details</button>}
         <div className="inv-by">{now === 'yes' ? 'Du hast zugesagt.' : now === 'no' ? 'Du hast abgesagt.' : now === 'maybe' ? 'Du hast mit Vorbehalt zugesagt.' : 'Du hast noch nicht geantwortet.'}</div>
         <div className="inv-btns">
           <button type="button" className="btn" onClick={() => answer('yes')}>Zusagen</button>
@@ -101,3 +108,7 @@ function ExtAsk({ e, close }: { e: CalEvent; close: () => void }) {
       </div>
     </div>, document.body);
 }
+
+// Links in der Notiz anklickbar (Teams-Einladung: „Teams-Besprechung öffnen“)
+const links = (t: string) => t.split(/(https?:\/\/[^\s<>"]+)/g).map((p, i) =>
+  i % 2 ? <a key={i} href={p} target="_blank" rel="noopener noreferrer" onClick={x => x.stopPropagation()}>{/teams\.(microsoft|live)\.com/.test(p) ? 'Teams-Besprechung öffnen' : p}</a> : p);

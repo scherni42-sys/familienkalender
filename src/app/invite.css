@@ -26,3 +26,6 @@
 .inv-by { color: var(--muted); font-size: 13px; }
 .inv-btns { display: flex; gap: 8px; margin-top: 8px; }
 .inv-later { border: 0; background: none; color: var(--muted); padding: 8px; font: inherit; font-size: 13px; }
+/* Zusagen-Fenster: Beschreibung der Einladung (z. B. Teams), lange Texte scrollen */
+.inv-notes { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; max-height: 38vh; overflow-y: auto; margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
+.inv-more { justify-self: center; border: 0; background: none; color: var(--accent, #1f7a4d); font: inherit; font-size: 14px; font-weight: 700; padding: 4px 8px; }

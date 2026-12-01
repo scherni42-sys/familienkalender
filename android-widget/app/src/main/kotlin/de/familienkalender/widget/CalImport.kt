@@ -150,6 +150,7 @@ object CalImport {
         val bdays = JSONArray()
         // Einladungen: ext_id → (Termin-ID, eigener Status, eigene Adressen); geprüft wird unten, ob ich wirklich Teilnehmer bin
         val asks = ArrayList<Triple<String, Long, Int>>()
+        val orgs = HashMap<Long, String>()
         val mine = HashMap<Long, Set<String>>()
         if (cals.isEmpty()) return Triple(events, bdays, JSONArray())
         val zone = ZoneId.systemDefault()
@@ -183,6 +184,7 @@ object CalImport {
                 if (owner.isNotEmpty() && org.isNotEmpty() && org != owner && !c.isNull(9)) {
                     asks += Triple("$pre$evId:$b", evId, c.getInt(9))
                     mine[evId] = setOf(owner)
+                    orgs[evId] = (c.getString(10) ?: "").trim()
                 }
                 if (allDay) {
                     val d = Instant.ofEpochMilli(b).atZone(ZoneOffset.UTC).toLocalDate()
@@ -212,19 +214,27 @@ object CalImport {
                 }
             }
         }
-        return Triple(events, bdays, answers(ctx, asks, mine))
+        return Triple(events, bdays, answers(ctx, asks, mine, orgs))
     }
 
     // Nur Termine, bei denen ich selbst als Teilnehmer eingetragen bin: open = noch nicht geantwortet, yes / no / maybe
-    private fun answers(ctx: Context, asks: List<Triple<String, Long, Int>>, mine: Map<Long, Set<String>>): JSONArray {
+    private fun answers(ctx: Context, asks: List<Triple<String, Long, Int>>, mine: Map<Long, Set<String>>, orgs: Map<Long, String>): JSONArray {
         val out = JSONArray()
         if (asks.isEmpty()) return out
         val me = HashSet<Long>()
+        val names = HashMap<Long, String>()
         try {
             mine.keys.chunked(400).forEach { part ->
-                ctx.contentResolver.query(Attendees.CONTENT_URI, arrayOf(Attendees.EVENT_ID, Attendees.ATTENDEE_EMAIL),
+                ctx.contentResolver.query(Attendees.CONTENT_URI, arrayOf(Attendees.EVENT_ID, Attendees.ATTENDEE_EMAIL, Attendees.ATTENDEE_NAME),
                     "${Attendees.EVENT_ID} IN (${part.joinToString(",")})", null, null)?.use { c ->
-                    while (c.moveToNext()) if ((c.getString(1) ?: "").trim().lowercase() in (mine[c.getLong(0)] ?: emptySet())) me += c.getLong(0)
+                    while (c.moveToNext()) {
+                        val ev = c.getLong(0)
+                        val mail = (c.getString(1) ?: "").trim().lowercase()
+                        if (mail in (mine[ev] ?: emptySet())) me += ev
+                        // Organisator mit Namen statt nur Adresse („Anja Muster“)
+                        val name = (c.getString(2) ?: "").trim()
+                        if (name.isNotEmpty() && mail == orgs[ev]?.lowercase()) names[ev] = name
+                    }
                 }
             }
         } catch (e: Exception) { return out }
@@ -237,7 +247,7 @@ object CalImport {
                 Attendees.ATTENDEE_STATUS_INVITED, Attendees.ATTENDEE_STATUS_NONE -> "open"
                 else -> continue
             }
-            out.put(JSONObject().put("ext_id", ext).put("rsvp", rsvp))
+            out.put(JSONObject().put("ext_id", ext).put("rsvp", rsvp).put("org", names[evId] ?: orgs[evId] ?: ""))
             if (out.length() >= 1500) break
         }
         return out

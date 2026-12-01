@@ -181,7 +181,7 @@ export function Shell() {
       {sheet?.kind === 'shop' && <ShopSheet close={() => setSheet(null)} />}
       {sheet?.kind === 'bdays' && <BdaySheet key={sheet.open ?? ''} adding={sheet.adding} open={sheet.open} close={() => setSheet(null)} />}
       <PushBanner now={now} />
-      <InviteAsk />
+      <InviteAsk open={id => setSheet({ kind: 'detail', id })} />
       <SosBanner />
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
