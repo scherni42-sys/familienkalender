@@ -45,7 +45,9 @@ data class Row(
     val alert: Boolean = false,
     val canDone: Boolean = true,
     // Offene Einladung (noch nicht zu- oder abgesagt): Uhrzeit golden, Balken kräftig in Farbe des Erstellers
-    val ask: Boolean = false
+    val ask: Boolean = false,
+    // Aktiv abgesagt (FamTO oder Outlook): blass und durchgestrichen
+    val declined: Boolean = false
 )
 
 object Feed {
@@ -420,7 +422,7 @@ object Feed {
                     // Einladung aus Outlook (über den Handy-Kalender übernommen): golden, bis ich geantwortet habe; abgesagt = blass
                     val ext = e.optString("ext_rsvp_want").takeIf { it.isNotEmpty() && it != "null" }
                         ?: e.optString("ext_rsvp").takeIf { it.isNotEmpty() && it != "null" }
-                    if (ext != null && id(e, "owner") == myId) return@run when (ext) { "open" -> if (past) null else "ask"; "no" -> "pale"; else -> null }
+                    if (ext != null && id(e, "owner") == myId) return@run when (ext) { "open" -> if (past) null else "ask"; "no" -> "no"; else -> null }
                     if (e.optString("vis", "family") != "family" || e.optString("color").startsWith("#") || e.optString("area").let { it.isNotEmpty() && it != "null" }) return@run null
                     val inList = persons != null && (0 until persons.length()).any { persons.optString(it) == myId }
                     val by = id(e, "persons_by")
@@ -429,7 +431,7 @@ object Feed {
                         by != null && by != myId && inList && !answers.has(myId) -> if (past) "pale" else "ask"
                         id(e, "owner") == myId -> null
                         !inList -> "pale"
-                        by != null && answers.has(myId) && !answers.optBoolean(myId) -> "pale"
+                        by != null && answers.has(myId) && !answers.optBoolean(myId) -> "no"
                         else -> null
                     }
                 }
@@ -464,6 +466,7 @@ object Feed {
                         ?: first?.let { color[it] } ?: Color.GRAY,
                     faded = past || invite != null,
                     ask = invite == "ask",
+                    declined = invite == "no",
                     // Offene Einladung: Antippen öffnet in der App gleich das Zusagen-Fenster
                     open = (if (invite == "ask") "answer:" else "event:") + e.optString("id") + ":" + d
                 )

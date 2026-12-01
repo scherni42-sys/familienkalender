@@ -3,6 +3,8 @@
 .ev.pale > :not(.ev-del) { opacity: .5; }
 .ev.pale.past > :not(.ev-del) { opacity: .7; }
 .wv-row.pale > * { opacity: .45; }
+/* Aktiv abgesagt (FamTO oder Outlook): Titel zusätzlich durchgestrichen */
+.ev.declined .t, .wv-row.declined .wv-t { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* Offene Einladung (Zusage oder Absage fehlt): Balken in der Farbe des Erstellers pulsiert sanft, Uhrzeit golden wie die Zaubertaste.
    Antippen öffnet das Zusagen-Fenster. */

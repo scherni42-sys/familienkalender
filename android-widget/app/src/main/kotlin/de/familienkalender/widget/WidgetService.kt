@@ -98,7 +98,9 @@ private class Factory(private val ctx: Context) : RemoteViewsService.RemoteViews
             else -> RemoteViews(ctx.packageName, R.layout.row).apply {
                 // Privat: Schloss-Emoji als grünes Symbol vor dem Titel
                 val priv = r.text.contains("🔒 ")
-                setTextViewText(R.id.text, if (priv) r.text.replace("🔒 ", "") else r.text)
+                val title = if (priv) r.text.replace("🔒 ", "") else r.text
+                // Aktiv abgesagt: Titel durchgestrichen
+                setTextViewText(R.id.text, if (r.declined) android.text.SpannableString(title).apply { setSpan(android.text.style.StrikethroughSpan(), 0, length, 0) } else title)
                 setViewVisibility(R.id.lock, if (priv) View.VISIBLE else View.GONE)
                 setTextViewText(R.id.sub, r.sub)
                 setTextViewText(R.id.drive, r.drive)

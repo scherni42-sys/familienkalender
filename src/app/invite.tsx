@@ -11,22 +11,23 @@ import './invite.css';
 // Familientermine anderer bei mir:
 //  'ask'  = ich bin eingeladen und habe noch nicht geantwortet: Balken in der Farbe des Erstellers pulsiert, Uhrzeit golden
 //  'pale' = ich bin nicht eingeladen (oder habe abgesagt): bleibt blass
+//  'no'   = ich habe aktiv abgesagt (FamTO oder Outlook): blass und durchgestrichen
 //  null   = normal (eigene Termine, zugesagt, ältere Termine ohne Anfrage, Kinder-Bereich)
 type Ev = Pick<CalEvent, 'owner' | 'persons' | 'vis' | 'persons_by' | 'persons_ok'> & { area?: unknown; color?: string };
 // Einladung aus Outlook (oder Google), über den Handy-Kalender übernommen:
 //  ext_rsvp = Stand im Handy (open = noch nicht geantwortet, yes, no, maybe), ext_rsvp_want = in FamTO gegeben, Handy trägt sie noch ein
 type Ext = { ext_id?: string | null; ext_rsvp?: string | null; ext_rsvp_want?: string | null };
 const extAnswer = (e: object) => { const x = e as Ext; return x.ext_id ? (x.ext_rsvp_want || x.ext_rsvp || null) : null; };
-export function inviteState(e: Ev, me: string | null | undefined, past = false): 'ask' | 'pale' | null {
+export function inviteState(e: Ev, me: string | null | undefined, past = false): 'ask' | 'pale' | 'no' | null {
   const ext = extAnswer(e);
-  if (me && ext && e.owner === me) return ext === 'open' ? (past ? null : 'ask') : ext === 'no' ? 'pale' : null;
+  if (me && ext && e.owner === me) return ext === 'open' ? (past ? null : 'ask') : ext === 'no' ? 'no' : null;
   if (!me || e.area || e.color || e.vis !== 'family') return null;
   if (askPerson(e as CalEvent, me)) return past ? 'pale' : 'ask';
   if (e.owner === me) return null;
   if (!e.persons.includes(me)) return 'pale';
-  return personAnswer(e as CalEvent, me) === false ? 'pale' : null;
+  return personAnswer(e as CalEvent, me) === false ? 'no' : null;
 }
-export const inviteCls = (st: 'ask' | 'pale' | null) => (st === 'ask' ? ' pale asking' : st === 'pale' ? ' pale' : '');
+export const inviteCls = (st: 'ask' | 'pale' | 'no' | null) => (st === 'ask' ? ' pale asking' : st === 'no' ? ' pale declined' : st === 'pale' ? ' pale' : '');
 // Offene Einladung: Balken in der Farbe dessen, der mich eingetragen hat
 export const askColor = (members: Member[], e: Pick<CalEvent, 'owner' | 'persons_by'>) => colorOf(members, e.persons_by ?? e.owner);
 
