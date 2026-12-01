@@ -158,7 +158,7 @@ class QuickActivity : Activity() {
         val p = JSONObject()
             .put("title", ev.optString("title").ifEmpty { v })
             .put("date", date)
-            .put("end_date", if (allDay) ev.optString("end_date").ifEmpty { date } else date)
+            .put("end_date", ev.optString("end_date").takeIf { it > date } ?: date)
             .put("all_day", allDay)
             .put("start_min", if (allDay) 0 else ev.optInt("start_min"))
             .put("end_min", if (allDay) 1440 else ev.optInt("end_min", ev.optInt("start_min") + 60))

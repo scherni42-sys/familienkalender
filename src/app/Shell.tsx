@@ -8,6 +8,8 @@ import { SUPA } from '../lib/supabase';
 import type { BusySlot, CalEvent, Snapshot } from '../lib/types';
 import { addDays, dayLabel, fromIso, hm, isoWeek, longDate, MON, mondayOf, nowMin, today, WDS } from '../lib/dates';
 import { bdOn, evColor, depart, driveDone, etaDriver, etaMin, leg2, nameOf, target, travel, upcoming, visibleOnDay } from '../lib/model';
+import { allDayOn, byTimeOn, dayEnd, multi } from '../lib/model';
+import { diffDays } from '../lib/dates';
 import type { Draft } from '../lib/parse';
 import { Badge, cvar, Icon, useLong } from './ui';
 import { fail, toast, useToast } from './toast';
@@ -201,11 +203,13 @@ function FlightLine({ e }: { e: CalEvent }) {
 export function EvCard({ e, d, snap, now, open, flash }: { e: CalEvent; d: string; snap: Snapshot; now: number; open: (id: string, how?: 'edit') => void; flash?: string | null }) {
   const s = snap.family!.settings;
   const isToday = d === today();
-  const past = d < today() || (isToday && !e.all_day && e.end_min <= now);
-  const tr = travel(e, s), dep = depart(e, s);
+  const past = d < today() || (isToday && !e.all_day && dayEnd(e, d) <= now);
+  // Mehrtägig mit Uhrzeit: Hinfahrt nur am ersten Tag, Abholen nur am letzten
+  const legDay = !multi(e) || (e.trip === 'ab' ? d === e.end_date : d === e.date);
+  const tr = legDay ? travel(e, s) : 0, dep = depart(e, s);
   const soon = tr && isToday && dep > now && dep - now <= 30;
   const eta = e.driver || e.driver2 ? etaMin(e) : null;
-  const l2 = leg2(e, s);
+  const l2 = !multi(e) || d === e.end_date ? leg2(e, s) : null;
   const soon2 = !!l2 && isToday && l2.leave > now && l2.leave - now <= 30;
   // Lange drücken: Papierkorb erscheint, ein Tipp darauf löscht sofort
   const [armed, setArmed] = useState(false);
@@ -256,11 +260,13 @@ export function EvCard({ e, d, snap, now, open, flash }: { e: CalEvent; d: strin
 
 function Time({ e, d }: { e: Pick<CalEvent, 'all_day' | 'date' | 'end_date' | 'start_min' | 'end_min'>; d: string }) {
   if (e.all_day) return <time className="ad">ganz&shy;tägig{e.end_date > e.date ? <span>{`Tag ${Math.round((fromIso(d).getTime() - fromIso(e.date).getTime()) / 864e5) + 1}/${Math.round((fromIso(e.end_date).getTime() - fromIso(e.date).getTime()) / 864e5) + 1}`}</span> : null}</time>;
+  // Mehrtägig mit Uhrzeit: erster Tag ab Beginn, dazwischen ganztägig, letzter Tag „–16:00“ (bis)
+  if (multi(e)) { const n = <span>{`Tag ${diffDays(e.date, d) + 1}/${diffDays(e.date, e.end_date) + 1}`}</span>; return allDayOn(e, d) ? <time className="ad">ganz&shy;tägig{n}</time> : d > e.date ? <time><span>bis</span>{hm(e.end_min)}{n}</time> : <time>{hm(e.start_min)}{n}</time>; }
   return <time>{hm(e.start_min)}<span>{hm(e.end_min)}</span></time>;
 }
 
 function BusyCard({ b, d, snap, now }: { b: BusySlot; d: string; snap: Snapshot; now: number }) {
-  const past = d < today() || (d === today() && !b.all_day && b.end_min <= now);
+  const past = d < today() || (d === today() && !b.all_day && dayEnd(b, d) <= now);
   return (
     <div className={`ev busy${past ? ' past' : ''}`}>
       <Time e={b} d={d} />
@@ -274,12 +280,12 @@ function DayList({ snap, d, filter, now, open, flash, empty, add }: { snap: Snap
   const s = snap.family!.settings;
   const { ev, busy } = visibleOnDay(snap.events, snap.busy, d, snap.me, filter);
   const isToday = d === today();
-  const hide = (x: { all_day: boolean; end_min: number }) => s.pastMode === 'hide' && isToday && !x.all_day && x.end_min <= now;
+  const hide = (x: BusySlot | CalEvent) => s.pastMode === 'hide' && isToday && !x.all_day && dayEnd(x, d) <= now;
   const items: ({ k: 'e'; e: CalEvent } | { k: 'b'; b: BusySlot })[] = [
     ...ev.filter(e => !hide(e)).map(e => ({ k: 'e' as const, e })), ...busy.filter(b => !hide(b)).map(b => ({ k: 'b' as const, b }))
   ].sort((a, b) => {
     const x = a.k === 'e' ? a.e : a.b, y = b.k === 'e' ? b.e : b.b;
-    return x.all_day === y.all_day ? x.start_min - y.start_min : x.all_day ? -1 : 1;
+    return byTimeOn(d)(x, y);
   });
   const bds = bdOn(snap.birthdays, d);
   return <>

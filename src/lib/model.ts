@@ -29,12 +29,24 @@ type Span = Pick<CalEvent, 'date' | 'end_date' | 'all_day' | 'start_min' | 'end_
 export const onDay = (e: Span, d: string) => e.date <= d && d <= e.end_date;
 export const byTime = (a: Span, b: Span) => (a.all_day === b.all_day ? a.start_min - b.start_min : a.all_day ? -1 : 1);
 export const dayOfN = (e: Span, d: string) => `Tag ${diffDays(e.date, d) + 1} von ${diffDays(e.date, e.end_date) + 1}`;
+// Termin mit Uhrzeit über mehrere Tage (z. B. Sa 10:00 bis So 16:00): am ersten Tag ab Beginn, dazwischen ganztags, am letzten bis zum Ende
+export const multi = (e: Span) => !e.all_day && e.end_date > e.date;
+export const dayStart = (e: Span, d: string) => (e.all_day || d > e.date ? 0 : e.start_min);
+export const dayEnd = (e: Span, d: string) => (e.all_day || d < e.end_date ? 1440 : e.end_min);
+// An diesem Tag wie ganztägig zeigen (auch die Tage zwischen Beginn und Ende)
+export const allDayOn = (e: Span, d: string) => e.all_day || (multi(e) && d > e.date && d < e.end_date);
+// Kurze Uhrzeit für Listen und Widget: Beginn, am letzten Tag „–16:00“ (bis), dazwischen „ganzt.“
+export const timeOn = (e: Span, d: string) => (allDayOn(e, d) ? 'ganzt.' : multi(e) && d > e.date ? `–${hm(e.end_min)}` : hm(e.start_min));
+export const byTimeOn = (d: string) => (a: Span, b: Span) => (allDayOn(a, d) === allDayOn(b, d) ? dayStart(a, d) - dayStart(b, d) : allDayOn(a, d) ? -1 : 1);
+// Dauer in Minuten (über Tage hinweg)
+export const spanMin = (e: Span) => diffDays(e.date, e.end_date) * 1440 + e.end_min - e.start_min;
 
 export function whenText(e: Span) {
   const n = diffDays(today(), e.date);
   const day = n === 0 ? 'Heute' : n === 1 ? 'Morgen' : n === 2 ? 'Übermorgen' : longDate(e.date);
   if (e.all_day) return e.end_date > e.date ? `${longDate(e.date)} bis ${longDate(e.end_date)}, ganztägig` : `${day}, ganztägig`;
-  return `${day}, ${hm(e.start_min)}–${hm(e.end_min)} Uhr`;
+  if (multi(e)) return `${day}, ${hm(e.start_min)} Uhr bis ${longDate(e.end_min >= 1440 ? addDays(e.end_date, 1) : e.end_date)}, ${hm(e.end_min)} Uhr`;
+  return `${day}, ${hm(e.start_min)}–${e.end_min >= 1440 ? '24:00' : hm(e.end_min)} Uhr`;
 }
 
 // Fahrzeit: aus dem Termin; Abfahrt = Beginn − Fahrzeit − Puffer
@@ -97,20 +109,23 @@ export function leftTxt(m: Message, s: Settings) {
   return h > 48 ? `noch ${Math.round(h / 24)} Tage` : `noch ${h} Std.`;
 }
 
-export function conflicts(events: CalEvent[], busy: BusySlot[], draft: { date: string; all_day: boolean; start_min: number; end_min: number; persons: string[]; driver: string | null }, members: Member[], skipId?: string) {
+export function conflicts(events: CalEvent[], busy: BusySlot[], draft: { date: string; end_date?: string; all_day: boolean; start_min: number; end_min: number; persons: string[]; driver: string | null }, members: Member[], skipId?: string) {
   if (draft.all_day) return [];
   const who = new Set([...draft.persons, ...(draft.driver ? [draft.driver] : [])]);
   const out: string[] = [];
+  // Zeiten in Minuten ab Mitternacht des ersten Tags, damit auch mehrtägige Termine richtig verglichen werden
+  const last = draft.end_date && draft.end_date > draft.date ? draft.end_date : draft.date;
+  const dEnd = diffDays(draft.date, last) * 1440 + draft.end_min;
+  const hit2 = (x: Span) => !x.all_day && x.end_date >= draft.date && x.date <= last
+    && diffDays(draft.date, x.date) * 1440 + x.start_min < dEnd && draft.start_min < diffDays(draft.date, x.end_date) * 1440 + x.end_min;
   for (const e of events) {
-    if (e.id === skipId || e.all_day || !onDay(e, draft.date)) continue;
-    if (e.start_min < draft.end_min && draft.start_min < e.end_min) {
-      const hit = [...who].filter(id => e.persons.includes(id) || e.driver === id || e.owner === id && e.persons.length === 0);
-      if (hit.length) out.push(`${hit.map(id => nameOf(members, id)).join(', ')}: ${e.title} ${hm(e.start_min)}–${hm(e.end_min)}`);
-    }
+    if (e.id === skipId || !hit2(e)) continue;
+    const hit = [...who].filter(id => e.persons.includes(id) || e.driver === id || e.owner === id && e.persons.length === 0);
+    if (hit.length) out.push(`${hit.map(id => nameOf(members, id)).join(', ')}: ${e.title} ${hm(e.start_min)}–${hm(e.end_min)}`);
   }
   for (const b of busy) {
-    if (b.all_day || !onDay(b, draft.date) || !who.has(b.owner)) continue;
-    if (b.start_min < draft.end_min && draft.start_min < b.end_min) out.push(`${nameOf(members, b.owner)} ist belegt ${hm(b.start_min)}–${hm(b.end_min)}`);
+    if (!hit2(b) || !who.has(b.owner)) continue;
+    out.push(`${nameOf(members, b.owner)} ist belegt ${hm(b.start_min)}–${hm(b.end_min)}`);
   }
   return out;
 }

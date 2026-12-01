@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { isPro, store, useSnapshot } from '../lib/store';
 import type { Draft } from '../lib/parse';
+import { addDays, diffDays } from '../lib/dates';
+import { spanMin } from '../lib/model';
 import type { NewEvent } from '../lib/types';
 import { hm, toMin } from '../lib/dates';
 import { conflicts, isOnline, nameOf, whenText } from '../lib/model';
@@ -18,7 +20,7 @@ export const joinAddr = (street: string, town: string) => street.replace(/,/g, '
 
 // Entwurf in einen speicherbaren Termin umwandeln (auch für die Direkteingabe ohne Bestätigung)
 export const toNewEvent = (d: Draft, bringTxt = d.bring.join(', ')): NewEvent => ({
-  title: d.title.trim(), date: d.date, end_date: d.all_day ? (d.end_date < d.date ? d.date : d.end_date) : d.date,
+  title: d.title.trim(), date: d.date, end_date: d.end_date > d.date && (d.all_day || spanMin(d) > 0) ? d.end_date : d.date,
   all_day: d.all_day, start_min: d.all_day ? 0 : d.start_min, end_min: d.all_day ? 1440 : d.end_min,
   persons: d.persons, driver: d.driver, vis: d.vis === 'family' ? 'family' : d.busy ? 'busy' : 'private',
   place: d.place.trim(), addr: d.addr.trim().replace(/^,\s*/, ''), travel_min: d.driver && d.travel_min ? d.travel_min : null,
@@ -27,9 +29,10 @@ export const toNewEvent = (d: Draft, bringTxt = d.bring.join(', ')): NewEvent =>
   ...(d.trip ? { trip: d.driver ? d.trip : 'hin', driver2: d.driver && d.trip === 'beides' ? d.driver2 ?? null : null } : {})
 });
 
-// Auswahl für die Dauer eines Termins
-const DURS = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600];
-const durText = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h} Std.${r ? ` ${r} Min.` : ''}` : `${r} Min.`; };
+// Dauer als Text, z. B. „1 Std. 30 Min.“ oder „1 Tag 6 Std.“ (ergibt sich aus Beginn und Ende)
+const durText = (m: number) => { const t = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), r = m % 60; return [t ? `${t} ${t > 1 ? 'Tage' : 'Tag'}` : '', h ? `${h} Std.` : '', r ? `${r} Min.` : ''].filter(Boolean).join(' ') || '0 Min.'; };
+// Minuten ab Mitternacht des ersten Tags in Enddatum und Uhrzeit umrechnen (Ende um 24:00 bleibt am Vortag, wie beim Kalender-Import)
+const endAt = (date: string, abs: number) => { const n = Math.max(Math.ceil(abs / 1440) - 1, 0); return { end_date: addDays(date, n), end_min: abs - n * 1440 }; };
 
 export function EventSheet({ draft, fresh, close, back, saved }: { draft: Draft; fresh: boolean; close: () => void; back: () => void; saved: (id: string) => void }) {
   const snap = useSnapshot();
@@ -39,6 +42,10 @@ export function EventSheet({ draft, fresh, close, back, saved }: { draft: Draft;
   const [busy, setBusy] = useState(false);
   const [bringTxt, setBringTxt] = useState(draft.bring.join(', '));
   const set = (p: Partial<Draft>) => setD(x => ({ ...x, ...p }));
+  // Ende: angezeigter Tag (24:00 als 0:00 des Folgetags) und Ändern über Tag und Uhrzeit
+  const endOk = (x: Draft) => (x.end_date < x.date ? { ...x, end_date: x.date } : x);
+  const endDay = (x: Draft) => { const y = endOk(x); return y.end_min >= 1440 ? addDays(y.end_date, 1) : y.end_date; };
+  const setEnd = (day: string, t: string) => { const m = toMin(t); set(m === 0 && day > d.date ? { end_date: addDays(day, -1), end_min: 1440 } : { end_date: day < d.date ? d.date : day, end_min: m }); };
   const [hits, setHits] = useState<PlaceHit[] | null>(null);
   const [looking, setLooking] = useState<'' | 'osm' | 'web'>('');
   const [typed, setTyped] = useState(false);
@@ -95,7 +102,7 @@ export function EventSheet({ draft, fresh, close, back, saved }: { draft: Draft;
   };
   const save = async (after?: (id: string) => void) => {
     if (!d.title.trim()) { toast('Bitte einen Titel eingeben.'); return; }
-    if (!d.all_day && d.end_min <= d.start_min) { toast('Das Ende muss nach dem Beginn liegen.'); return; }
+    if (!d.all_day && spanMin(endOk(d)) <= 0) { toast('Das Ende muss nach dem Beginn liegen.'); return; }
     setBusy(true);
     try {
       // Fahrer und Adresse: Fahrzeit von zu Hause neu berechnen, wenn sie fehlt, der Fahrer wechselt oder die Adresse neu ist (für die Abfahrts-Erinnerung)
@@ -149,12 +156,14 @@ export function EventSheet({ draft, fresh, close, back, saved }: { draft: Draft;
           <label className="field"><span>Bis</span><input type="date" value={d.end_date < d.date ? d.date : d.end_date} min={d.date} onChange={e => e.target.value && set({ end_date: e.target.value })} /></label>
           <span className="note wide">{whenText({ ...d, end_date: d.end_date < d.date ? d.date : d.end_date })}</span>
         </> : <>
-          <label className="field wide"><span>Datum</span><input type="date" value={d.date} onChange={e => e.target.value && set({ date: e.target.value, end_date: e.target.value })} /></label>
-          <label className="field"><span>Beginn</span><input type="time" value={hm(d.start_min)} onChange={e => { if (!e.target.value) return; const n = toMin(e.target.value), len = d.end_min - d.start_min; set({ start_min: n, end_min: Math.min(n + Math.max(len, 15), 1439) }); }} /></label>
-          {/* Dauer statt Ende: das Ende ergibt sich daraus (höchstens bis 23:59) */}
-          <label className="field"><span>Dauer</span><select value={d.end_min - d.start_min} onChange={e => set({ end_min: Math.min(d.start_min + Number(e.target.value), 1439) })}>
-            {[...new Set([...DURS, d.end_min - d.start_min])].filter(m => m > 0).sort((a, b) => a - b).map(m => <option key={m} value={m}>{durText(m)}</option>)}
-          </select></label>
+          {/* Beginn und Ende mit Datum und Uhrzeit, auch über mehrere Tage (z. B. Sa 10:00 bis So 16:00); die Dauer ergibt sich daraus */}
+          <label className="field"><span>Beginn</span><input type="date" value={d.date} onChange={e => e.target.value && set({ date: e.target.value, end_date: addDays(endOk(d).end_date, diffDays(d.date, e.target.value)) })} /></label>
+          <label className="field"><span>Uhrzeit</span><input type="time" value={hm(d.start_min)} onChange={e => { if (!e.target.value) return; const n = toMin(e.target.value), len = spanMin(endOk(d)); set({ start_min: n, ...endAt(d.date, n + (len > 0 ? len : 60)) }); }} /></label>
+          <label className="field"><span>Ende</span><input type="date" value={endDay(d)} min={d.date} onChange={e => e.target.value && setEnd(e.target.value, hm(d.end_min))} /></label>
+          <label className="field"><span>Uhrzeit</span><input type="time" value={hm(d.end_min)} onChange={e => e.target.value && setEnd(endDay(d), e.target.value)} /></label>
+          {spanMin(endOk(d)) > 0
+            ? <span className="note wide">{whenText(endOk(d))} · Dauer {durText(spanMin(endOk(d)))}</span>
+            : <span className="note wide bad">Das Ende liegt vor dem Beginn. Bitte Ende ändern.</span>}
         </>}
         <label className="busyopt wide"><input type="checkbox" checked={d.all_day} onChange={e => set(e.target.checked ? { all_day: true } : { all_day: false, start_min: 18 * 60, end_min: 19 * 60 })} /> Ganztägig</label>
       </div>

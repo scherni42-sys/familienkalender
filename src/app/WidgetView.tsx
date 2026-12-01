@@ -3,6 +3,7 @@ import { askColor, askInvite, inviteCls, inviteState } from './invite';
 import type { Birthday, CalEvent, Snapshot } from '../lib/types';
 import { hm, today } from '../lib/dates';
 import { bdOn, colorOf, evColor, depart, driveDone, isOnline, etaDriver, etaMin, liveMsgs, nameOf, target, TIER, travel, visibleOnDay, whenM } from '../lib/model';
+import { byTimeOn, dayEnd, multi, timeOn } from '../lib/model';
 import { flightShort, useFlight } from '../lib/flight';
 import { Badge, cvar, Icon, useLong } from './ui';
 import { chatPreview, chatThreads } from './Chat';
@@ -25,11 +26,11 @@ function Flight({ e }: { e: CalEvent }) {
 function Row({ e, d, snap, now, go }: { e: CalEvent; d: string; snap: Snapshot; now: number; go: Go }) {
   const s = snap.family!.settings;
   const isToday = d === today();
-  const past = isToday && !e.all_day && e.end_min <= now;
+  const past = isToday && !e.all_day && dayEnd(e, d) <= now;
   const nm = (id?: string | null) => nameOf(snap.members, id ?? '');
   const eta = e.driver || e.driver2 ? etaMin(e) : null;
   const arrived = eta === null && (driveDone(e) || past);
-  const tr = travel(e, s), dep = depart(e, s);
+  const tr = !multi(e) || (e.trip === 'ab' ? d === e.end_date : d === e.date) ? travel(e, s) : 0, dep = depart(e, s);
   let drive = '', soon = false;
   if (eta !== null) drive = `${nm(etaDriver(e))} fährt · Ankunft ${hm(eta)}`;
   else if (e.driver && !arrived) {
@@ -40,7 +41,7 @@ function Row({ e, d, snap, now, go }: { e: CalEvent; d: string; snap: Snapshot; 
   // Kurz wie im Widget; Antippen klappt die Einzelheiten auf, lange drücken bearbeitet
   const [open, setOpen] = useState(false);
   const where = [e.place, isOnline(e) ? '' : e.addr].filter(Boolean).join(' · ');
-  const left = !e.all_day && !past && e.start_min > now ? e.start_min - now : null;
+  const left = !e.all_day && !past && d === e.date && e.start_min > now ? e.start_min - now : null;
   const l = useLong(() => go.edit(e.id));
   const inv = inviteState(e, snap.me, past);
   const short = e.area ? <div className="wv-sub">{e.area.name}{e.tier === 'care' ? ' · Betreuung' : ''}{e.place ? ` · ${e.place}` : ''}</div>
@@ -49,7 +50,7 @@ function Row({ e, d, snap, now, go }: { e: CalEvent; d: string; snap: Snapshot; 
     <div className={`wv-row${open ? ' big' : ''}${past ? ' past' : ''}${inviteCls(inv)}`} style={cvar(inv === 'ask' ? askColor(snap.members, e) : evColor(snap.members, e))} role="button" tabIndex={0} aria-expanded={open}
       {...l.on} onClick={() => { if (l.longed.current) { l.longed.current = false; return; } if (inv === 'ask') askInvite(e.id); else setOpen(o => !o); }} onKeyDown={k => { if (k.key === 'Enter') { if (inv === 'ask') askInvite(e.id); else setOpen(o => !o); } }}>
       <i className="wv-bar" />
-      <time>{e.all_day ? 'ganzt.' : hm(e.start_min)}{open && !e.all_day && <small>{hm(e.end_min)}</small>}</time>
+      <time>{e.all_day ? 'ganzt.' : timeOn(e, d)}{open && !e.all_day && !multi(e) && <small>{hm(e.end_min)}</small>}</time>
       <div className="wv-txt">
         <div className={`wv-t${open ? ' wrap' : ''}`}>{(e.vis !== 'family' || e.tier === 'parents') && <Icon name="lock" />}<span>{e.title}</span>{!open && e.files?.length ? <Icon name="clip" /> : null}</div>
         {!open ? <><Flight e={e} />{short}</> : <>
@@ -74,8 +75,8 @@ function Day({ d, snap, filter, now, go }: { d: string; snap: Snapshot; filter: 
   const s = snap.family!.settings;
   const isToday = d === today();
   const { ev } = visibleOnDay(snap.events, snap.busy, d, snap.me, filter);
-  const list = ev.filter(e => !(s.pastMode === 'hide' && isToday && !e.all_day && e.end_min <= now))
-    .sort((a, b) => a.all_day === b.all_day ? a.start_min - b.start_min : a.all_day ? -1 : 1);
+  const list = ev.filter(e => !(s.pastMode === 'hide' && isToday && !e.all_day && dayEnd(e, d) <= now))
+    .sort(byTimeOn(d));
   const bds = bdOn(snap.birthdays, d);
   return <>
     {bds.map(b => <div key={b.id} className="wv-row" style={cvar(bdColor(snap, b))} role="button" tabIndex={0} onClick={() => go.bday(b.id)}>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { store } from '../lib/store';
 import { avatarOf } from '../lib/supabase';
 import { hm, toMin } from '../lib/dates';
+import { addDays, diffDays } from '../lib/dates';
 import type { CalEvent, DisplayFeed } from '../lib/types';
 import { cvar } from '../app/ui';
 import { joinAddr, splitAddr } from '../app/EventSheet';
@@ -23,10 +24,12 @@ export function DisplayEdit({ token, feed, ev, close, saved }: { token: string; 
   const save = () => {
     const s = toMin(d.start), e = toMin(d.end);
     if (!d.title.trim()) { setErr('Bitte einen Titel eingeben.'); return; }
-    if (!d.all_day && e <= s) { setErr('Das Ende muss nach dem Beginn liegen.'); return; }
+    // Mehrtägig (z. B. Sa 10:00 bis So 16:00): Enddatum wandert mit, wenn der Tag geändert wird
+    const endDate = addDays(ev.end_date > ev.date ? ev.end_date : ev.date, diffDays(ev.date, d.date));
+    if (!d.all_day && endDate === d.date && e <= s) { setErr('Das Ende muss nach dem Beginn liegen.'); return; }
     const addr = d.addr.replace(/^,\s*/, '').trim();
     void run(() => store.displayUpdateEvent(token, who!, ev.id, {
-      title: d.title.trim(), date: d.date, end_date: ev.end_date > d.date && ev.date === d.date ? ev.end_date : d.date, all_day: d.all_day,
+      title: d.title.trim(), date: d.date, end_date: endDate, all_day: d.all_day,
       start_min: d.all_day ? 0 : s, end_min: d.all_day ? 1440 : e, persons: d.persons, driver: d.driver || null, ...(ev.trip !== undefined ? { trip: d.driver ? d.trip : 'hin', driver2: d.driver && d.trip === 'beides' ? d.driver2 || null : null } : {}),
       place: d.place.trim(), addr, travel_min: addr === ev.addr ? ev.travel_min : null, notes: d.notes.trim()
     }), `Gespeichert: ${d.title.trim()}`);

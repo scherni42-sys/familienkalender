@@ -345,6 +345,11 @@ object Feed {
         "${d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)}, ${d.dayOfMonth}. ${d.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}"
 
     private fun hm(min: Int) = "%d:%02d".format(min / 60, min % 60)
+    // Ganztägig oder ein Tag zwischen Beginn und Ende eines mehrtägigen Termins mit Uhrzeit
+    private fun midDay(e: JSONObject, d: String): Boolean {
+        val sd = e.optString("date"); val ed = e.optString("end_date", sd).ifEmpty { sd }
+        return e.optBoolean("all_day") || (d > sd && d < ed)
+    }
 
     private fun parseColor(hex: String?): Int = try {
         Color.parseColor(hex ?: "#7a8590")
@@ -407,11 +412,17 @@ object Feed {
             }
             val list = all
                 .filter { it.optString("date") <= d && d <= it.optString("end_date", it.optString("date")) }
-                .sortedWith(compareBy({ !it.optBoolean("all_day") }, { it.optInt("start_min") }))
+                .sortedWith(compareBy({ !midDay(it, d) }, { if (it.optString("date") < d) 0 else it.optInt("start_min") }))
             for (e in list) {
                 val allDay = e.optBoolean("all_day")
+                // Mehrtägig mit Uhrzeit (z. B. Sa 10:00 bis So 16:00): am ersten Tag ab Beginn, dazwischen ganztägig, am letzten „–16:00“
+                val sd = e.optString("date")
+                val ed = e.optString("end_date", sd).ifEmpty { sd }
+                val multi = !allDay && ed > sd
+                val dayEnd = if (multi && d < ed) 1440 else e.optInt("end_min")
+                val legDay = !multi || (if (e.optString("trip", "hin") == "ab") d == ed else d == sd)
                 // Vergangene Tage (beim Blättern) und heute schon vorbei: blass
-                val past = d < today || (isToday && !allDay && e.optInt("end_min") <= nowMin)
+                val past = d < today || (isToday && !allDay && dayEnd <= nowMin)
                 if (isToday && past && hidePast) continue
                 val persons = e.optJSONArray("persons")
                 val first = if (persons != null && persons.length() > 0) persons.getString(0) else null
@@ -446,7 +457,7 @@ object Feed {
                 out += Row(
                     // Eigene private Termine (nur mit persönlichem Widget-Code) mit Schloss kennzeichnen
                     Kind.EVENT, (if (e.optString("vis", "family") != "family") "🔒 " else "") + e.optString("title") + if ((e.optJSONArray("files")?.length() ?: 0) > 0) " 📎" else "",
-                    time = if (allDay) "ganzt." else hm(e.optInt("start_min")),
+                    time = if (allDay || midDay(e, d)) "ganzt." else if (multi && d > sd) "–" + hm(e.optInt("end_min")) else hm(e.optInt("start_min")),
                     drive = drv?.let { who0 ->
                         val who = name[who0] ?: ""
                         val tr = if (e.isNull("travel_min")) 0 else e.optInt("travel_min")
@@ -454,7 +465,7 @@ object Feed {
                         when {
                             eta != null -> "🚗 $who fährt · ETA $eta"
                             else -> "🚗 $who " + (if (trip == "ab") "holt ab" else if (trip == "beides") "bringt" else "fährt") +
-                                (if (isToday && !allDay && tr > 0 && at > nowMin) " · los ${hm(at - tr)}" else "") +
+                                (if (isToday && !allDay && legDay && tr > 0 && at > nowMin) " · los ${hm(at - tr)}" else "") +
                                 (d2?.let { " · ${name[it] ?: ""} holt ab" } ?: "")
                         }
                     }.let { dl -> flights[e.optString("id")]?.let { fl -> "✈ $fl" + (dl?.let { " · $it" } ?: "") } ?: dl }

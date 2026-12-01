@@ -88,6 +88,7 @@ class ShareActivity : Activity() {
         val allDay = ev.optBoolean("all_day")
         val d = try { LocalDate.parse(ev.optString("date")) } catch (e: Exception) { LocalDate.now() }
         val time = if (allDay) "ganztägig" else "%d:%02d–%d:%02d Uhr".format(ev.optInt("start_min") / 60, ev.optInt("start_min") % 60, ev.optInt("end_min") / 60, ev.optInt("end_min") % 60)
+            .let { t -> val ed = try { LocalDate.parse(ev.optString("end_date")) } catch (e: Exception) { d }; if (ed.isAfter(d)) t.replace("–", " Uhr bis ${Feed.dateLabel(ed)}, ") else t }
         val place = listOf(ev.optString("place"), ev.optString("addr")).filter { it.isNotBlank() }.joinToString(", ")
         findViewById<TextView>(R.id.s_title).text = ev.optString("title")
         findViewById<TextView>(R.id.s_when).text = "${Feed.dateLabel(d)}, $time" + (if (place.isNotEmpty()) "\n$place" else "")
@@ -111,7 +112,7 @@ class ShareActivity : Activity() {
                 val p = JSONObject()
                     .put("title", ev.optString("title").ifEmpty { "Termin" })
                     .put("date", date)
-                    .put("end_date", if (allDay) ev.optString("end_date").ifEmpty { date } else date)
+                    .put("end_date", ev.optString("end_date").takeIf { it > date } ?: date)
                     .put("all_day", allDay)
                     .put("start_min", if (allDay) 0 else ev.optInt("start_min"))
                     .put("end_min", if (allDay) 1440 else ev.optInt("end_min", ev.optInt("start_min") + 60))

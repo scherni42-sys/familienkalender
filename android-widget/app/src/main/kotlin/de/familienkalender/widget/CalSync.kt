@@ -92,7 +92,7 @@ object CalSync {
                 v.put(Events.DTEND, end.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
             } else {
                 val s = date.atStartOfDay(zone).plusMinutes(e.optInt("start_min").toLong())
-                val en = date.atStartOfDay(zone).plusMinutes(e.optInt("end_min").toLong()).let { if (it.isAfter(s)) it else s.plusHours(1) }
+                val en = (if (end.isAfter(date)) end else date).atStartOfDay(zone).plusMinutes(e.optInt("end_min").toLong()).let { if (it.isAfter(s)) it else s.plusHours(1) }
                 v.put(Events.ALL_DAY, 0)
                 v.put(Events.EVENT_TIMEZONE, zone.id)
                 v.put(Events.DTSTART, s.toInstant().toEpochMilli())

@@ -5,6 +5,7 @@ import { store } from '../lib/store';
 import type { CalEvent, DisplayFeed, Member } from '../lib/types';
 import { addDays, fromIso, hm, inDays, isoWeek, longDate, mondayOf, MON, nowMin, today, WD, WDS } from '../lib/dates';
 import { bdOn, byTime, driveDone, dayOfN, depart, etaDriver, etaMin, leg2, liveMsgs, onDay, target, travel, upcoming, whenM, whenText } from '../lib/model';
+import { allDayOn, byTimeOn, dayEnd, multi, timeOn } from '../lib/model';
 import { cvar, Icon } from '../app/ui';
 import { DisplayInput } from './DisplayInput';
 import { DisplayEdit } from './DisplayEdit';
@@ -71,18 +72,20 @@ export function Display({ token }: { token: string }) {
   const ini = (id: string) => (members.find(m => m.id === id)?.name.replace(/^(Oma|Opa)\s+/, '')[0] ?? '?').toUpperCase();
   const nm = (id?: string | null) => members.find(m => m.id === id)?.name ?? '';
   const dayOf = (n: number) => addDays(day, n);
-  const list = (d: string) => feed.events.filter(e => onDay(e, d)).sort(byTime);
+  const list = (d: string) => feed.events.filter(e => onDay(e, d)).sort(byTimeOn(d));
   const morning = s.split > 0 && now < s.split;
   const fixed = s.boardMode === 'fixed';
-  const hidePast = (e: CalEvent) => s.pastMode === 'hide' && !e.all_day && e.end_min <= now;
+  const hidePast = (e: CalEvent) => s.pastMode === 'hide' && !e.all_day && dayEnd(e, day) <= now;
+  // Mehrtägig mit Uhrzeit: Fahrten nur am ersten Tag zeigen
+  const firstDay = (e: CalEvent, d: string) => !multi(e) || d === e.date;
   const msgs = liveMsgs(feed.messages, s);
 
   const av = (id: string) => avatarOf(members.find(m => m.id === id));
   const sb = (id: string) => { const a = av(id); return <span key={id} className={`b${a ? ' av' : ''}`} style={cvar(color(id))}>{a ? <img src={a} alt="" /> : ini(id)}</span>; };
   const ad = (e: CalEvent, d: string) => <div key={e.id} className="w-ad" style={cvar(e.color ?? (e.persons.length ? color(e.persons[0]) : '#7a8590'))} onClick={() => setDetail(e)} role="button" tabIndex={0}><b>{e.title}</b><span className="lbl">ganztägig{e.end_date > e.date ? ` · ${dayOfN(e, d)}` : ''}</span></div>;
-  const row = (e: CalEvent, past: boolean, noGo = false) => (
+  const row = (e: CalEvent, past: boolean, noGo = false, d = day) => (
     <div key={e.id} className={`w-ev${past ? ' past' : ''}`} style={cvar(e.color ?? (e.persons.length ? color(e.persons[0]) : '#7a8590'))} onClick={() => setDetail(e)} role="button" tabIndex={0}>
-      <time>{hm(e.start_min)}</time>
+      <time>{timeOn(e, d)}</time>
       <div><div className="tt">{e.title}</div>{e.driver && !(etaMin(e) === null && driveDone(e)) && <div className="dr"><Icon name="car" /> {nm(e.driver)} {etaMin(e) !== null ? <>fährt · <b>Ankunft {hm(etaMin(e)!)}</b></> : <>fährt{travel(e, s) && !noGo ? <> · <b>los {hm(depart(e, s))}</b></> : null}</>}{e.place ? ` · ${e.place}` : ''}</div>}</div>
       <span className="wb">{e.persons.map(sb)}</span>
     </div>
@@ -91,13 +94,13 @@ export function Display({ token }: { token: string }) {
 
   // Heute mit Jetzt-Linie und Abfahrtszeilen
   const todayList = (() => {
-    const l = list(day), out: ReactNode[] = [...bdRow(day), ...l.filter(e => e.all_day).map(e => ad(e, day))];
+    const l = list(day), out: ReactNode[] = [...bdRow(day), ...l.filter(e => allDayOn(e, day)).map(e => ad(e, day))];
     let placed = false;
-    for (const e of l.filter(x => !x.all_day && !hidePast(x))) {
-      const past = e.end_min <= now;
+    for (const e of l.filter(x => !allDayOn(x, day) && !hidePast(x))) {
+      const past = dayEnd(e, day) <= now;
       if (!past && !placed) { out.push(<div key="now" className="nowline">Jetzt {eink ? '' : hm(now)}</div>); placed = true; }
       const eta = etaMin(e);
-      const l2 = leg2(e, s);
+      const l2 = firstDay(e, day) ? leg2(e, s) : null;
       if (eta !== null && e.end_min + 30 > now) {
         out.push(<div key={`go${e.id}`} className="w-go soon" style={cvar(color(etaDriver(e)))}><time>{hm(eta)}</time>
           <div className="w-go-bar" style={{ ['--p' as string]: '100%' }}><Icon name="car" /><span>{nm(etaDriver(e))} fährt · Ankunft</span></div></div>);
@@ -105,7 +108,7 @@ export function Display({ token }: { token: string }) {
         const gone = l2.leave <= now;
         out.push(<div key={`go2${e.id}`} className={`w-go${gone ? ' gone' : l2.leave - now <= 30 ? ' soon' : ''}`} style={cvar(color(l2.who))}><time>{hm(l2.leave)}</time>
           <div className="w-go-bar" style={{ ['--p' as string]: '100%' }}><Icon name="car" /><span>{nm(l2.who)} holt ab · {travel(e, s)} Min.</span></div></div>);
-      } else if (travel(e, s) && target(e) > now) {
+      } else if (firstDay(e, day) && travel(e, s) && target(e) > now) {
         const dep = depart(e, s), gone = dep <= now;
         out.push(<div key={`go${e.id}`} className={`w-go${gone ? ' gone' : dep - now <= 30 ? ' soon' : ''}`} style={cvar(color(e.driver))}><time>{hm(dep)}</time>
           <div className="w-go-bar" style={{ ['--p' as string]: `${Math.round(100 * travel(e, s) / (travel(e, s) + s.buffer))}%` }}><Icon name="car" /><span>{nm(e.driver)} {gone ? 'ist unterwegs' : e.trip === 'ab' ? 'holt ab' : 'fährt los'} · {travel(e, s)} Min.</span></div></div>);
@@ -117,12 +120,12 @@ export function Display({ token }: { token: string }) {
     if (hidden && hidden === l.length && !bdOn(feed.birthdays, day).length) return [<div key="e" className="w-empty">Heute keine weiteren Termine</div>];
     return out;
   })();
-  const dayList = (d: string) => { const l = list(d); return [...bdRow(d), ...(l.length ? l.map(e => e.all_day ? ad(e, d) : row(e, false)) : [<div key="f" className="w-empty">Frei</div>])]; };
+  const dayList = (d: string) => { const l = list(d); return [...bdRow(d), ...(l.length ? l.map(e => allDayOn(e, d) ? ad(e, d) : row(e, false, false, d)) : [<div key="f" className="w-empty">Frei</div>])]; };
   const compact = (from: number, to: number) => {
     const out: ReactNode[] = [];
     for (let n = from; n <= to; n++) {
-      const d = dayOf(n), l = list(d).filter(e => !(e.all_day && e.date < d)), x = fromIso(d);
-      out.push(<div key={d}><b>{WDS[x.getDay()]} {x.getDate()}.</b><span>{l.length ? l.map(e => `${e.all_day ? '' : hm(e.start_min) + ' '}${e.title}${e.all_day || !e.persons.length ? '' : ` (${e.persons.map(ini).join('')})`}`).join(' · ') : '–'}</span></div>);
+      const d = dayOf(n), l = list(d).filter(e => !(allDayOn(e, d) && e.date < d)), x = fromIso(d);
+      out.push(<div key={d}><b>{WDS[x.getDay()]} {x.getDate()}.</b><span>{l.length ? l.map(e => `${allDayOn(e, d) ? '' : timeOn(e, d) + ' '}${e.title}${e.all_day || !e.persons.length ? '' : ` (${e.persons.map(ini).join('')})`}`).join(' · ') : '–'}</span></div>);
     }
     return out;
   };
@@ -137,7 +140,7 @@ export function Display({ token }: { token: string }) {
 
   // Hinweis oben: nächste Abfahrt oder nächster Termin
   let next: ReactNode = <div />;
-  const today0 = list(day);
+  const today0 = list(day).filter(e => firstDay(e, day));
   const onWay = today0.find(e => etaMin(e) !== null && e.end_min + 30 > now);
   const goNext = today0.find(e => etaMin(e) === null && travel(e, s) && depart(e, s) > now && depart(e, s) - now <= 45);
   const nx = today0.find(e => !e.all_day && e.start_min > now);
@@ -215,11 +218,11 @@ export function Display({ token }: { token: string }) {
     const n = wk === 0 ? Math.max(3, Math.min(s.ahead + 1, 7)) : 7;
     const lbl = (d: string) => { const k = d === day ? 'Heute' : d === addDays(day, 1) ? 'Morgen' : d === addDays(day, 2) ? 'Übermorgen' : ''; const x = fromIso(d); return k ? `${k} · ${WD[x.getDay()]}` : `${WD[x.getDay()]} ${x.getDate()}. ${MON[x.getMonth()]}`; };
     const tev = (e: CalEvent, d: string) => {
-      const past = d === day && !e.all_day && e.end_min <= now;
+      const past = d === day && !e.all_day && dayEnd(e, d) <= now;
       if (d === day && hidePast(e)) return null;
       return <div key={e.id + d} className={`t-ev${past ? ' past' : ''}`} style={cvar(e.color ?? (e.persons.length ? color(e.persons[0]) : '#7a8590'))} onClick={() => setDetail(e)} role="button" tabIndex={0}>
-        <time>{e.all_day ? 'ganzt.' : hm(e.start_min)}</time>
-        <div className="tt"><b>{e.title}</b>{e.driver && !(etaMin(e) === null && driveDone(e)) ? <small> · {nm(e.driver)} {etaMin(e) !== null ? `fährt · Ankunft ${hm(etaMin(e)!)}` : `fährt${travel(e, s) && d === day && !past ? ` · los ${hm(depart(e, s))}` : ''}`}</small> : e.place ? <small> · {e.place}</small> : null}</div>
+        <time>{timeOn(e, d)}</time>
+        <div className="tt"><b>{e.title}</b>{e.driver && !(etaMin(e) === null && driveDone(e)) ? <small> · {nm(e.driver)} {etaMin(e) !== null ? `fährt · Ankunft ${hm(etaMin(e)!)}` : `fährt${travel(e, s) && d === day && firstDay(e, d) && !past ? ` · los ${hm(depart(e, s))}` : ''}`}</small> : e.place ? <small> · {e.place}</small> : null}</div>
         <span className="wb">{e.persons.map(sb)}</span></div>;
     };
     const days = Array.from({ length: n }, (_, i) => addDays(start, i)).map(d => {
@@ -270,7 +273,7 @@ function Mini({ feed, day, now }: { feed: DisplayFeed; day: string; now: number 
   const members = feed.members as Member[];
   const color = (id?: string | null) => members.find(m => m.id === id)?.color ?? '#7a8590';
   const nm = (id?: string | null) => members.find(m => m.id === id)?.name ?? '';
-  const evs = feed.events.filter(e => onDay(e, day)).sort(byTime).filter(e => !(s.pastMode === 'hide' && !e.all_day && e.end_min <= now));
+  const evs = feed.events.filter(e => onDay(e, day)).sort(byTime).filter(e => !(s.pastMode === 'hide' && !e.all_day && dayEnd(e, day) <= now));
   const msgs = liveMsgs(feed.messages, s);
   const d = fromIso(day);
   return (
@@ -278,8 +281,8 @@ function Mini({ feed, day, now }: { feed: DisplayFeed; day: string; now: number 
       <div className="mini-h"><b>Heute</b><span>{WDS[d.getDay()]} {d.getDate()}. {MON[d.getMonth()]}</span></div>
       {evs.length === 0 && <div className="mini-empty">Keine Termine</div>}
       {evs.map(e => (
-        <div key={e.id} className={`mini-ev${!e.all_day && e.end_min <= now ? ' past' : ''}`} style={cvar(e.color ?? (e.persons.length ? color(e.persons[0]) : '#7a8590'))}>
-          <time>{e.all_day ? 'ganzt.' : hm(e.start_min)}</time>
+        <div key={e.id} className={`mini-ev${!e.all_day && dayEnd(e, day) <= now ? ' past' : ''}`} style={cvar(e.color ?? (e.persons.length ? color(e.persons[0]) : '#7a8590'))}>
+          <time>{timeOn(e, day)}</time>
           <span className="t">{e.title}{e.driver && !(etaMin(e) === null && driveDone(e)) ? <small> · {nm(e.driver)} fährt</small> : null}</span>
         </div>
       ))}

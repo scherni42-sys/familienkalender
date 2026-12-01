@@ -50,7 +50,9 @@ object Reminders {
             }
             val date = try { LocalDate.parse(e.optString("date")) } catch (x: Exception) { continue }
             val start = date.atStartOfDay().plusMinutes(e.optInt("start_min").toLong())
-            val end = date.atStartOfDay().plusMinutes(e.optInt("end_min").toLong()).let { if (it.isAfter(start)) it else start.plusHours(1) }
+            // Ende am letzten Tag (mehrtägige Termine mit Uhrzeit, z. B. Sa 10:00 bis So 16:00)
+            val endDay = try { LocalDate.parse(e.optString("end_date")) } catch (x: Exception) { date }.let { if (it.isBefore(date)) date else it }
+            val end = endDay.atStartOfDay().plusMinutes(e.optInt("end_min").toLong()).let { if (it.isAfter(start)) it else start.plusHours(1) }
             out += Upcoming(e, date, start, end, if (e.isNull("travel_min")) 0 else e.optInt("travel_min"))
         }
         return out.sortedBy { it.start }
@@ -173,7 +175,8 @@ object Reminders {
                 if (!e.has("driver_by")) break // Datenbank ohne die neuen Spalten
                 val id = e.optString("id")
                 val date = try { LocalDate.parse(e.optString("date")) } catch (x: Exception) { continue }
-                val endAt = date.atStartOfDay().plusMinutes((if (e.optBoolean("all_day")) 1440 else e.optInt("end_min")).toLong())
+                val endDay = try { LocalDate.parse(e.optString("end_date")) } catch (x: Exception) { date }.let { if (it.isBefore(date)) date else it }
+                val endAt = endDay.atStartOfDay().plusMinutes((if (e.optBoolean("all_day")) 1440 else e.optInt("end_min")).toLong())
                 if (!now.isBefore(endAt)) continue
                 val by = Feed.id(e, "driver_by")
                 val title = e.optString("title")
