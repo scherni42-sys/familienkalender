@@ -32,7 +32,8 @@ class TodayWidget : AppWidgetProvider() {
         super.onReceive(ctx, intent)
         when (intent.action) {
             REFRESH, Reminders.REMIND -> {
-                refreshData(ctx); background(ctx)
+                // Tipp aufs Datum: auch den Handy-Kalender (Outlook) sofort abgleichen, samt Zusagen
+                refreshData(ctx); background(ctx, importNow = intent.action == REFRESH)
                 // Antippen der Kopfzeile: auch gleich nach einer neuen App-Version sehen
                 if (intent.action == REFRESH) thread { if (Updater.check(ctx, force = true)) refreshData(ctx) }
             }
@@ -150,10 +151,10 @@ class TodayWidget : AppWidgetProvider() {
         )
 
         // Im Hintergrund laden: Erinnerungen prüfen, Mini-Widgets und Handy-Kalender aktualisieren (die Liste lädt selbst)
-        private fun background(ctx: Context) {
+        private fun background(ctx: Context, importNow: Boolean = false) {
             thread {
                 Feed.load(ctx, 20_000).first?.let { Reminders.process(ctx, it); NextWidget.updateAll(ctx, it); CalSync.sync(ctx, it) }
-                try { CalImport.maybeSync(ctx) } catch (e: Exception) { }
+                try { CalImport.maybeSync(ctx, force = importNow) } catch (e: Exception) { }
                 // Flugstatus (Gate, Verspätung) für heutige und morgige Flüge
                 try { Feed.cached(ctx)?.let { Flights.refresh(ctx, it) }; TodayWidget.refreshData(ctx) } catch (e: Exception) { }
             }
