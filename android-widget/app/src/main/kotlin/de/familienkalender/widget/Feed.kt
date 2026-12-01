@@ -417,6 +417,10 @@ object Feed {
                 // nicht eingeladen oder abgesagt: bleibt blass. "ask" = noch keine Antwort: Balken in Farbe des Erstellers, Uhrzeit golden
                 val invite: String? = run {
                     val myId = me(feed) ?: return@run null
+                    // Einladung aus Outlook (über den Handy-Kalender übernommen): golden, bis ich geantwortet habe; abgesagt = blass
+                    val ext = e.optString("ext_rsvp_want").takeIf { it.isNotEmpty() && it != "null" }
+                        ?: e.optString("ext_rsvp").takeIf { it.isNotEmpty() && it != "null" }
+                    if (ext != null && id(e, "owner") == myId) return@run when (ext) { "open" -> if (past) null else "ask"; "no" -> "pale"; else -> null }
                     if (e.optString("vis", "family") != "family" || e.optString("color").startsWith("#") || e.optString("area").let { it.isNotEmpty() && it != "null" }) return@run null
                     val inList = persons != null && (0 until persons.length()).any { persons.optString(it) == myId }
                     val by = id(e, "persons_by")

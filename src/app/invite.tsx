@@ -4,6 +4,8 @@ import { store, useSnapshot } from '../lib/store';
 import { askPerson, colorOf, nameOf, personAnswer, whenText } from '../lib/model';
 import type { CalEvent, Member } from '../lib/types';
 import { fail, toast } from './toast';
+import { native } from '../lib/native';
+import { supabase } from '../lib/supabase';
 import './invite.css';
 
 // Familientermine anderer bei mir:
@@ -11,7 +13,13 @@ import './invite.css';
 //  'pale' = ich bin nicht eingeladen (oder habe abgesagt): bleibt blass
 //  null   = normal (eigene Termine, zugesagt, ältere Termine ohne Anfrage, Kinder-Bereich)
 type Ev = Pick<CalEvent, 'owner' | 'persons' | 'vis' | 'persons_by' | 'persons_ok'> & { area?: unknown; color?: string };
+// Einladung aus Outlook (oder Google), über den Handy-Kalender übernommen:
+//  ext_rsvp = Stand im Handy (open = noch nicht geantwortet, yes, no, maybe), ext_rsvp_want = in FamTO gegeben, Handy trägt sie noch ein
+type Ext = { ext_id?: string | null; ext_rsvp?: string | null; ext_rsvp_want?: string | null };
+const extAnswer = (e: object) => { const x = e as Ext; return x.ext_id ? (x.ext_rsvp_want || x.ext_rsvp || null) : null; };
 export function inviteState(e: Ev, me: string | null | undefined, past = false): 'ask' | 'pale' | null {
+  const ext = extAnswer(e);
+  if (me && ext && e.owner === me) return ext === 'open' ? (past ? null : 'ask') : ext === 'no' ? 'pale' : null;
   if (!me || e.area || e.color || e.vis !== 'family') return null;
   if (askPerson(e as CalEvent, me)) return past ? 'pale' : 'ask';
   if (e.owner === me) return null;
@@ -35,6 +43,7 @@ export function InviteAsk() {
   if (!id) return null;
   const close = () => askInvite(null);
   if (!e) return null; // beim Start aus dem Widget: erscheint, sobald die Termine geladen sind
+  if (extAnswer(e)) return <ExtAsk e={e} close={close} />;
   const by = nameOf(snap.members, e.persons_by ?? e.owner);
   const mine = snap.me ? personAnswer(e, snap.me) : undefined;
   const answer = (ok: boolean) => { close(); store.personAnswer(e.id, ok).then(() => toast(`${ok ? 'Zugesagt' : 'Abgesagt'}. ${by} bekommt Bescheid.`), fail); };
@@ -48,6 +57,43 @@ export function InviteAsk() {
         <div className="inv-btns">
           <button type="button" className="btn" onClick={() => answer(true)}>Zusagen</button>
           <button type="button" className="btn ghost" onClick={() => answer(false)}>Absagen</button>
+        </div>
+        <button type="button" className="inv-later" onClick={close}>Später</button>
+      </div>
+    </div>, document.body);
+}
+
+// Einladung aus Outlook beantworten. Am eigenen Android-Handy trägt die App die Antwort sofort in den Handy-Kalender ein,
+// Outlook schickt sie von dort an den Absender. Sonst (Board, PC, iPhone) merkt FamTO sie sich, und das Handy trägt sie beim
+// nächsten Abgleich ein (spätestens nach 10 Minuten, wenn das Widget sich aktualisiert).
+function ExtAsk({ e, close }: { e: CalEvent; close: () => void }) {
+  const x = e as CalEvent & Ext;
+  const from = x.ext_id?.startsWith('w:') ? 'Outlook' : 'deinem Kalender';
+  const now = x.ext_rsvp_want || x.ext_rsvp;
+  const answer = async (a: 'yes' | 'no') => {
+    close();
+    const word = a === 'yes' ? 'Zugesagt' : 'Abgesagt';
+    const n = native() as (ReturnType<typeof native> & { outlookAnswer?(extId: string, answer: string): string }) | null;
+    const r = n?.outlookAnswer && x.ext_id ? n.outlookAnswer(x.ext_id, a) : '';
+    if (r === 'perm') { toast('Bitte erlauben, dass FamTO deinen Kalender ändern darf. Dann noch einmal antippen.'); return; }
+    if (r === 'none') { toast(`Dein Handy-Kalender nimmt die Antwort nicht an. Bitte diesmal direkt in ${from === 'Outlook' ? 'Outlook' : 'deinem Kalender'} antworten.`); return; }
+    try {
+      if (supabase) { const { error } = await supabase.from('events').update({ ext_rsvp_want: a }).eq('id', e.id); if (error) throw error; }
+      toast(r === 'ok' ? `${word}. Die Antwort geht über den Handy-Kalender an ${from}.` : `${word}. Dein Handy gibt die Antwort an ${from} weiter, sobald es abgleicht.`);
+    } catch (err) {
+      if (r === 'ok') toast(`${word}. Die Antwort geht über den Handy-Kalender an ${from}.`); else fail(err);
+    }
+  };
+  return createPortal(
+    <div className="inv-ov" onClick={y => { if (y.target === y.currentTarget) close(); }}>
+      <div className="inv-card" role="dialog" aria-label="Einladung beantworten">
+        <span className="inv-head">Einladung aus {from}</span>
+        <b>{e.title}</b>
+        <div>{whenText(e)}{e.place ? ` · ${e.place}` : ''}</div>
+        <div className="inv-by">{now === 'yes' ? 'Du hast zugesagt.' : now === 'no' ? 'Du hast abgesagt.' : now === 'maybe' ? 'Du hast mit Vorbehalt zugesagt.' : 'Du hast noch nicht geantwortet.'}</div>
+        <div className="inv-btns">
+          <button type="button" className="btn" onClick={() => answer('yes')}>Zusagen</button>
+          <button type="button" className="btn ghost" onClick={() => answer('no')}>Absagen</button>
         </div>
         <button type="button" className="inv-later" onClick={close}>Später</button>
       </div>

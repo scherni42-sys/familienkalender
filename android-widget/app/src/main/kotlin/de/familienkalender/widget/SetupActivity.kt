@@ -78,7 +78,8 @@ class SetupActivity : Activity() {
                 return@setOnCheckedChangeListener
             }
             CalImport.setEnabled(this, on)
-            if (on && !CalImport.allowed(this)) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 3)
+            // Schreiben nur, um Einladungen (Outlook) aus FamTO heraus zu beantworten
+            if (on && !CalImport.allowed(this)) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 3)
             if (!on) thread { CalImport.clear(this) }
             showCalendars()
         }

@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Instances
 import org.json.JSONArray
@@ -70,11 +71,70 @@ object CalImport {
         val now = System.currentTimeMillis()
         if (!force && now - p.getLong("impread", 0) < READ_EVERY_MS) return
         p.edit().putLong("impread", now).apply()
-        val (events, bdays) = read(ctx, selected(ctx), work(ctx))
+        val (events, bdays, states) = read(ctx, selected(ctx), work(ctx))
         val hash = (events.toString() + bdays.toString()).hashCode().toString()
-        if (!force && p.getString("imphash", "") == hash && now - p.getLong("impsent", 0) < SEND_ANYWAY_MS) return
-        val res = send(ctx, events, bdays) ?: return
-        p.edit().putString("imphash", hash).putLong("impsent", now).putString("impresult", res).apply()
+        if (force || p.getString("imphash", "") != hash || now - p.getLong("impsent", 0) >= SEND_ANYWAY_MS) {
+            val res = send(ctx, events, bdays) ?: return
+            p.edit().putString("imphash", hash).putLong("impsent", now).putString("impresult", res).apply()
+        }
+        syncAnswers(ctx, states)
+    }
+
+    // Einladungen (Outlook, Google): Antwortstatus an FamTO melden. Zurück kommen Antworten, die in FamTO gegeben wurden
+    // (z. B. am Board oder PC); die trägt das Handy in seinen Kalender ein, und Outlook schickt sie von dort an den Absender.
+    private fun syncAnswers(ctx: Context, states: JSONArray) {
+        val c = Feed.config(ctx) ?: return
+        val todo = try {
+            val conn = URL("${c.url}/rest/v1/rpc/widget_rsvp").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 20000
+            conn.doOutput = true
+            conn.setRequestProperty("apikey", c.key)
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(JSONObject().put("p_token", c.token).put("p_states", states).toString().toByteArray()) }
+            if (conn.responseCode !in 200..299) return   // Datenbank noch ohne widget_rsvp: nichts tun
+            JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+        } catch (e: Exception) { return }
+        for (i in 0 until todo.length()) {
+            val t = todo.optJSONObject(i) ?: continue
+            try { answer(ctx, t.optString("ext_id"), t.optString("answer")) } catch (e: Exception) { }
+        }
+    }
+
+    // Einladung im Handy-Kalender beantworten (ext_id = [w:]Termin-ID:Beginn; answer = yes | no | maybe).
+    // Wie bei einer Antwort im Samsung- oder Google-Kalender: der eigene Teilnehmer-Eintrag bekommt den neuen Status,
+    // die Kalender-App (Outlook, Exchange, Google) überträgt ihn beim nächsten Abgleich an den Server und den Absender.
+    // Rückgabe: ok | perm (Schreibrecht fehlt) | off (Termin nicht auf diesem Handy) | none (Kalender lässt keine Antwort zu)
+    fun answer(ctx: Context, extId: String, answer: String): String {
+        val status = when (answer) {
+            "yes" -> Attendees.ATTENDEE_STATUS_ACCEPTED
+            "no" -> Attendees.ATTENDEE_STATUS_DECLINED
+            "maybe" -> Attendees.ATTENDEE_STATUS_TENTATIVE
+            else -> return "none"
+        }
+        val evId = extId.removePrefix("w:").split(":").getOrNull(0)?.toLongOrNull() ?: return "off"
+        if (!allowed(ctx)) return "perm"
+        val cr = ctx.contentResolver
+        val calId = cr.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, evId),
+            arrayOf(CalendarContract.Events.CALENDAR_ID), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return "off"
+        val me = cr.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, calId),
+            arrayOf(Calendars.OWNER_ACCOUNT, Calendars.ACCOUNT_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) setOf(it.getString(0), it.getString(1)).filterNotNull().map { a -> a.trim().lowercase() }.filter { a -> a.isNotEmpty() }.toSet() else emptySet()
+        } ?: emptySet()
+        var row = -1L
+        var now = -1
+        cr.query(Attendees.CONTENT_URI, arrayOf(Attendees._ID, Attendees.ATTENDEE_EMAIL, Attendees.ATTENDEE_STATUS),
+            "${Attendees.EVENT_ID}=?", arrayOf(evId.toString()), null)?.use {
+            while (it.moveToNext()) if ((it.getString(1) ?: "").trim().lowercase() in me) { row = it.getLong(0); now = it.getInt(2); break }
+        }
+        if (row < 0) return "none"
+        if (now == status) return "ok"   // schon so beantwortet: nicht noch einmal senden (sonst bekommt der Absender die Antwort doppelt)
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) return "perm"
+        val n = cr.update(ContentUris.withAppendedId(Attendees.CONTENT_URI, row),
+            android.content.ContentValues().apply { put(Attendees.ATTENDEE_STATUS, status) }, null, null)
+        if (n > 0) prefs(ctx).edit().putLong("impread", 0).apply()   // beim nächsten Abgleich gleich neu lesen
+        return if (n > 0) "ok" else "none"
     }
 
     // Import abschalten: bisher übernommene Einträge im Familienkalender wieder entfernen
@@ -83,10 +143,13 @@ object CalImport {
         prefs(ctx).edit().putString("imphash", "").putString("impresult", "").apply()
     }
 
-    private fun read(ctx: Context, cals: Set<Long>, work: Set<Long>): Pair<JSONArray, JSONArray> {
+    private fun read(ctx: Context, cals: Set<Long>, work: Set<Long>): Triple<JSONArray, JSONArray, JSONArray> {
         val events = JSONArray()
         val bdays = JSONArray()
-        if (cals.isEmpty()) return events to bdays
+        // Einladungen: ext_id → (Termin-ID, eigener Status, eigene Adressen); geprüft wird unten, ob ich wirklich Teilnehmer bin
+        val asks = ArrayList<Triple<String, Long, Int>>()
+        val mine = HashMap<Long, Set<String>>()
+        if (cals.isEmpty()) return Triple(events, bdays, JSONArray())
         val zone = ZoneId.systemDefault()
         val from = LocalDate.now().minusDays(1)
         val begin = from.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -96,7 +159,8 @@ object CalImport {
         val ids = cals.joinToString(",")
         ctx.contentResolver.query(uri,
             arrayOf(Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.EVENT_LOCATION,
-                Instances.DESCRIPTION, Instances.ALL_DAY, Instances.STATUS, Instances.CALENDAR_ID),
+                Instances.DESCRIPTION, Instances.ALL_DAY, Instances.STATUS, Instances.CALENDAR_ID,
+                Instances.SELF_ATTENDEE_STATUS, Instances.ORGANIZER, Instances.OWNER_ACCOUNT),
             "${Instances.CALENDAR_ID} IN ($ids)", null, Instances.BEGIN)?.use { c ->
             while (c.moveToNext()) {
                 if (!c.isNull(7) && c.getInt(7) == CalendarContract.Events.STATUS_CANCELED) continue
@@ -111,6 +175,13 @@ object CalImport {
                 // Mit „An Outlook senden“ aus FamTO übertragen: steht schon in FamTO, nicht doppelt übernehmen
                 if (desc.contains(FROM_FAMTO)) continue
                 val allDay = c.getInt(6) == 1
+                // Von jemand anderem eingeladen (Organisator ist nicht der Kalender-Inhaber): Antwortstatus merken
+                val owner = (c.getString(11) ?: "").trim().lowercase()
+                val org = (c.getString(10) ?: "").trim().lowercase()
+                if (owner.isNotEmpty() && org.isNotEmpty() && org != owner && !c.isNull(9)) {
+                    asks += Triple("$pre$evId:$b", evId, c.getInt(9))
+                    mine[evId] = setOf(owner)
+                }
                 if (allDay) {
                     val d = Instant.ofEpochMilli(b).atZone(ZoneOffset.UTC).toLocalDate()
                     if (BDAY.containsMatchIn(desc) || BDAY.containsMatchIn(title)) {
@@ -139,7 +210,35 @@ object CalImport {
                 }
             }
         }
-        return events to bdays
+        return Triple(events, bdays, answers(ctx, asks, mine))
+    }
+
+    // Nur Termine, bei denen ich selbst als Teilnehmer eingetragen bin: open = noch nicht geantwortet, yes / no / maybe
+    private fun answers(ctx: Context, asks: List<Triple<String, Long, Int>>, mine: Map<Long, Set<String>>): JSONArray {
+        val out = JSONArray()
+        if (asks.isEmpty()) return out
+        val me = HashSet<Long>()
+        try {
+            mine.keys.chunked(400).forEach { part ->
+                ctx.contentResolver.query(Attendees.CONTENT_URI, arrayOf(Attendees.EVENT_ID, Attendees.ATTENDEE_EMAIL),
+                    "${Attendees.EVENT_ID} IN (${part.joinToString(",")})", null, null)?.use { c ->
+                    while (c.moveToNext()) if ((c.getString(1) ?: "").trim().lowercase() in (mine[c.getLong(0)] ?: emptySet())) me += c.getLong(0)
+                }
+            }
+        } catch (e: Exception) { return out }
+        for ((ext, evId, st) in asks) {
+            if (evId !in me) continue
+            val rsvp = when (st) {
+                Attendees.ATTENDEE_STATUS_ACCEPTED -> "yes"
+                Attendees.ATTENDEE_STATUS_DECLINED -> "no"
+                Attendees.ATTENDEE_STATUS_TENTATIVE -> "maybe"
+                Attendees.ATTENDEE_STATUS_INVITED, Attendees.ATTENDEE_STATUS_NONE -> "open"
+                else -> continue
+            }
+            out.put(JSONObject().put("ext_id", ext).put("rsvp", rsvp))
+            if (out.length() >= 1500) break
+        }
+        return out
     }
 
     // Outlook liefert Notizen oft als Word-HTML: in schlichten Text umwandeln

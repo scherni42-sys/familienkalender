@@ -269,6 +269,14 @@ class AppActivity : Activity() {
             if (cal != null) i.setClassName(cal.activityInfo.packageName, cal.activityInfo.name)
             return try { runOnUiThread { startActivity(if (cal != null) i else Intent.createChooser(i, "Termin öffnen mit")) }; true } catch (e: Exception) { false }
         }
+        // Einladung aus dem Handy-Kalender (Outlook, Google) direkt beantworten: ok | perm | off | none (siehe CalImport.answer)
+        @JavascriptInterface fun outlookAnswer(extId: String, answer: String): String {
+            val r = try { CalImport.answer(this@AppActivity, extId, answer) } catch (e: Exception) { "none" }
+            if (r == "perm") runOnUiThread { requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR), 12) }
+            // Neuen Status gleich an FamTO melden (kurz warten, bis die Web-App ihre Antwort gespeichert hat)
+            if (r == "ok") Thread { try { Thread.sleep(3000); CalImport.maybeSync(this@AppActivity, force = true) } catch (e: Exception) { } }.start()
+            return r
+        }
         // Termin aus FamTO an Outlook geben: Outlook öffnet den fertigen Termin, man tippt nur noch auf Speichern.
         // Kann Outlook das nicht, als .ics-Datei an Outlook; ohne Outlook die Kalender-App wählen lassen.
         @JavascriptInterface fun toOutlook(json: String): Boolean {
