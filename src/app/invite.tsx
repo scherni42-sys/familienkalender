@@ -80,6 +80,7 @@ function ExtAsk({ e, close }: { e: CalEvent; close: () => void }) {
     if (r === 'none') { toast(`Dein Handy-Kalender nimmt die Antwort nicht an. Bitte diesmal direkt in ${from === 'Outlook' ? 'Outlook' : 'deinem Kalender'} antworten.`); return; }
     try {
       if (supabase) { const { error } = await supabase.from('events').update({ ext_rsvp_want: a }).eq('id', e.id); if (error) throw error; }
+      try { native()?.changed?.(); } catch { /* ältere App */ } // Widget gleich neu laden, damit die goldene Uhrzeit verschwindet
       toast(r === 'ok' ? `${word}. Die Antwort geht über den Handy-Kalender an ${from}.` : `${word}. Dein Handy gibt die Antwort an ${from} weiter, sobald es abgleicht.`);
     } catch (err) {
       if (r === 'ok') toast(`${word}. Die Antwort geht über den Handy-Kalender an ${from}.`); else fail(err);

@@ -100,6 +100,8 @@ object CalImport {
             val t = todo.optJSONObject(i) ?: continue
             try { answer(ctx, t.optString("ext_id"), t.optString("answer")) } catch (e: Exception) { }
         }
+        // Am Board oder PC beantwortet: Widget neu laden, damit die Uhrzeit nicht golden bleibt
+        if (todo.length() > 0) try { Feed.load(ctx); TodayWidget.refreshData(ctx) } catch (e: Exception) { }
     }
 
     // Einladung im Handy-Kalender beantworten (ext_id = [w:]Termin-ID:Beginn; answer = yes | no | maybe).

@@ -274,7 +274,8 @@ class AppActivity : Activity() {
             val r = try { CalImport.answer(this@AppActivity, extId, answer) } catch (e: Exception) { "none" }
             if (r == "perm") runOnUiThread { requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR), 12) }
             // Neuen Status gleich an FamTO melden (kurz warten, bis die Web-App ihre Antwort gespeichert hat)
-            if (r == "ok") Thread { try { Thread.sleep(3000); CalImport.maybeSync(this@AppActivity, force = true) } catch (e: Exception) { } }.start()
+            // Danach das Widget neu laden, sonst bleibt dort die goldene Uhrzeit stehen
+            if (r == "ok") Thread { try { Thread.sleep(3000); CalImport.maybeSync(this@AppActivity, force = true); changed() } catch (e: Exception) { } }.start()
             return r
         }
         // Termin aus FamTO an Outlook geben: Outlook öffnet den fertigen Termin, man tippt nur noch auf Speichern.
