@@ -613,6 +613,7 @@ button.cam-big { border: 0; color: var(--ink); font: inherit; font-weight: 700; 
 
 /* Kassenbuch */
 .cash.fab { position: absolute; z-index: 5; left: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--ink); font-size: 22px; font-weight: 800; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.cash.fab[data-new]::after { content: attr(data-new); position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: #D9A441; color: #111; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; padding: 0 4px; box-sizing: border-box; }
 .cash-tabs { display: flex; gap: 8px; }
 .cash-tabs .kw-p { height: 34px; min-width: 110px; }
 .cash-mon { display: flex; align-items: center; justify-content: space-between; }

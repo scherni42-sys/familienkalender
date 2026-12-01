@@ -26,6 +26,7 @@ import { PushBanner } from './PushBanner';
 import { WidgetView } from './WidgetView';
 import { Chat } from './Chat';
 import { CashSheet } from './Cash';
+import { useNewInvoices } from './cashNew';
 import { ShopSheet } from './ShopSheet';
 
 type Tab = 'today' | 'week' | 'board' | 'chat' | 'settings';
@@ -69,6 +70,8 @@ export function Shell() {
   const s = snap.family!.settings;
   const next = upcoming(snap.birthdays)[0];
   const cake = next && s.bdLead > 0 && next.days <= s.bdLead ? next : null;
+  // Neu gefundene Rechnungen als Zahl am €-Knopf, geht beim Öffnen des Kassenbuchs auf 0
+  useNewInvoices(sheet?.kind === 'cash', me.role === 'guest', snap.family!.id);
   const titles: Record<Tab, string> = { today: 'Heute', week: 'Kalender', board: 'Board', chat: 'Chat', settings: 'Einstellungen' };
   // Antippen: Details; lange drücken: gleich bearbeiten (wenn man darf)
   const open = (id: string, how?: 'edit') => {
