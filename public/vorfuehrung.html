@@ -10,6 +10,8 @@
   links die Handy-App, rechts das Flur-Display hochkant, beide mit derselben Beispielfamilie.
   Was links eingetragen wird, erscheint rechts sofort (beide teilen sich den Speicher des Browsers).
   ?drehen=90 oder ?drehen=270 dreht die ganze Seite, falls der Fernseher hochkant hängt, aber quer anzeigt.
+  Echte Daten: Display-Adresse aus der App nehmen und „vorfuehrung.html“ vor das # setzen,
+  also …/vorfuehrung.html#/display/<token>. Links läuft dann die echte App (beim ersten Mal mit Einladungscode anmelden).
 -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1311; color: #eef3f0;
@@ -52,8 +54,17 @@
   if (rot !== 90 && rot !== 270 && rot !== 180) rot = 0;
 
   var app = document.getElementById('app'), disp = document.getElementById('disp');
-  app.src = './?demo';
-  disp.src = './?demo&v=hoch&r=5#/display/demo';
+  var token = (location.hash.match(/^#\/display\/([\w-]+)/) || [])[1];
+  if (token) {
+    // Echte Daten: Demo-Merker dieses Tabs löschen, sonst bliebe die App in der Beispielfamilie
+    try { sessionStorage.removeItem('famto-demo'); } catch (e) { /* egal */ }
+    app.src = './';
+    disp.src = './?v=hoch&r=10#/display/' + token;
+    document.getElementById('reset').style.display = 'none';
+  } else {
+    app.src = './?demo';
+    disp.src = './?demo&v=hoch&r=5#/display/demo';
+  }
 
   // Ältere Fernseher-Browser kennen „dvh“ nicht: dann normale Bildschirmhöhe nehmen; Testhinweis der Demo ausblenden
   function patch(f) {
