@@ -25,6 +25,19 @@
   .screen { width: 540px; height: 960px; padding: 0; border: 12px solid #1c2320; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
   .screen iframe { width: 540px; height: 960px; }
   iframe { display: block; border: 0; background: #fff; }
+  /* Links als Startbildschirm mit Widget (?links=widget) */
+  .home { display: none; position: absolute; inset: 0; border-radius: 44px; overflow: hidden;
+    background: radial-gradient(120% 80% at 20% 10%, #4d7f9e 0%, #2c4a63 45%, #1a2a3a 100%); }
+  .w .home { display: block; }
+  .w .phone { position: relative; }
+  .w .phone > iframe { position: absolute; left: 26px; top: 74px; width: 408px; height: 700px; border-radius: 22px; background: transparent; z-index: 2;
+    box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  .sbar { display: flex; justify-content: space-between; padding: 22px 34px 0; font: 600 17px system-ui, sans-serif; color: #fff; }
+  .apps { position: absolute; left: 0; right: 0; top: 806px; display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 8px; padding: 0 30px; }
+  .apps i { display: block; width: 64px; height: 64px; border-radius: 18px; background: rgba(255,255,255,.22); }
+  .apps i.fam { background: #fff url(icon-192.png) center / cover; }
+  .apps span { display: grid; justify-items: center; gap: 6px; font: 13px system-ui, sans-serif; color: #fff; }
+  .dock { position: absolute; left: 22px; right: 22px; bottom: 22px; height: 0; }
   #bar { position: fixed; right: 16px; bottom: 14px; display: flex; gap: 10px; opacity: .85; z-index: 5; }
   #bar button { font: inherit; font-size: 15px; padding: 8px 16px; border-radius: 99px; border: 1px solid #2f3a35; background: #18201c; color: #eef3f0; cursor: pointer; }
   #bar.hide { display: none; }
@@ -34,8 +47,10 @@
 <div id="wrap">
   <div id="stage">
     <div class="box">
-      <div class="phone"><iframe id="app" title="FamTO App" allow="microphone"></iframe></div>
-      <div class="lbl">App am Handy</div>
+      <div class="phone"><div class="home"><div class="sbar"><span id="clk"></span><span>▾ ◢ ▮</span></div>
+        <div class="apps"><span><i></i>Telefon</span><span><i></i>Kamera</span><span><i class="fam"></i>FamTO</span><span><i></i>Galerie</span></div></div>
+        <iframe id="app" title="FamTO App" allow="microphone"></iframe></div>
+      <div class="lbl" id="lbl">App am Handy</div>
     </div>
     <div class="box">
       <div class="screen"><iframe id="disp" title="FamTO Flur-Display"></iframe></div>
@@ -44,6 +59,7 @@
   </div>
 </div>
 <div id="bar">
+  <button type="button" id="left">Links: Widget</button>
   <button type="button" id="full">Vollbild</button>
   <button type="button" id="reset">Beispieldaten neu</button>
 </div>
@@ -54,6 +70,20 @@
   if (rot !== 90 && rot !== 270 && rot !== 180) rot = 0;
 
   var app = document.getElementById('app'), disp = document.getElementById('disp');
+  var widget = q.get('links') === 'widget';
+  if (widget) {
+    document.body.classList.add('w');
+    document.getElementById('lbl').textContent = 'Widget am Handy';
+    document.getElementById('left').textContent = 'Links: App';
+    var clk = document.getElementById('clk');
+    var tick = function () { var d = new Date(); clk.textContent = d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); };
+    tick(); setInterval(tick, 20000);
+  }
+  document.getElementById('left').onclick = function () {
+    if (widget) q.delete('links'); else q.set('links', 'widget');
+    var qs = q.toString();
+    location.href = location.pathname + (qs ? '?' + qs : '') + location.hash;
+  };
   var token = (location.hash.match(/^#\/display\/([\w-]+)/) || [])[1];
   if (token) {
     // Echte Daten: Demo-Merker dieses Tabs löschen, sonst bliebe die App in der Beispielfamilie
@@ -71,6 +101,15 @@
     try {
       var d = f.contentDocument; if (!d) return;
       var css = '.demo-bar{display:none!important}';
+      // Widget-Look: die App-Startseite als dunkle Widget-Karte auf dem Startbildschirm (Farben wie im Android-Widget)
+      if (widget && f === app) css += 'html,body{background:transparent!important}'
+        + '.screen{background:#262B29!important;color:#EEF3F0;box-shadow:none!important;max-width:none}'
+        + '.ph-head,.ph-head *{color:#EEF3F0!important}.ph-head svg{stroke:#EEF3F0}'
+        + '.wv{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 2px 0!important}'
+        + '.ph-body{padding:0 12px 120px!important}'
+        + '.wbar{background:#262B29!important;border-top:1px solid #3A433E!important}.wbar .arr,.wbar .kw-p,.ring-a,.ring-b{color:#EEF3F0!important}'
+        + '.cash.fab{left:70px!important;bottom:12px!important;background:transparent!important;color:#EEF3F0!important;z-index:6}'
+        + '.magic.fab{right:70px!important;bottom:12px!important;background:transparent!important;z-index:6}';
       if (!(window.CSS && CSS.supports && CSS.supports('height', '100dvh'))) css += '.screen{height:100vh}.wys.full,.wys.full.qm{height:100vh}.onb{min-height:100vh}';
       var s = d.createElement('style'); s.textContent = css; d.head.appendChild(s);
     } catch (e) { /* andere Adresse: nichts tun */ }
