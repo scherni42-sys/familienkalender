@@ -104,6 +104,8 @@
     app.src = './?demo';
     disp.src = './?demo&v=hoch&r=5#/display/demo';
   }
+  // Widget links: die Widget-Ansicht über dasselbe Token (mit dem persönlichen Widget-Token also inkl. eigener privater Termine)
+  if (widget) app.src = disp.src;
 
   // Ältere Fernseher-Browser kennen „dvh“ nicht: dann normale Bildschirmhöhe nehmen; Testhinweis der Demo ausblenden
   function patch(f) {
