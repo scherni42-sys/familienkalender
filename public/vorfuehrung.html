@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FamTO · Vorführung</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!--
+  Vorführseite für einen großen Fernseher (z. B. Samsung The Frame im Fernseher-Browser):
+  links die Handy-App, rechts das Flur-Display hochkant, beide mit derselben Beispielfamilie.
+  Was links eingetragen wird, erscheint rechts sofort (beide teilen sich den Speicher des Browsers).
+  ?drehen=90 oder ?drehen=270 dreht die ganze Seite, falls der Fernseher hochkant hängt, aber quer anzeigt.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1311; color: #eef3f0;
+    font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; }
+  #wrap { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+  #stage { display: inline-flex; width: max-content; align-items: flex-start; gap: 90px; padding: 40px 60px 0; box-sizing: border-box; transform-origin: 0 0; }
+  .box { display: grid; justify-items: center; gap: 18px; }
+  .lbl { font-size: 22px; font-weight: 700; color: #9aa8a0; letter-spacing: .06em; text-transform: uppercase; }
+  .phone { width: 432px; height: 956px; padding: 14px; box-sizing: content-box; border-radius: 58px; background: #000; box-shadow: 0 0 0 3px #2b3430, 0 20px 60px rgba(0,0,0,.6); }
+  .phone iframe { width: 432px; height: 956px; border-radius: 44px; }
+  .screen { width: 540px; height: 960px; padding: 0; border: 12px solid #1c2320; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  .screen iframe { width: 540px; height: 960px; }
+  iframe { display: block; border: 0; background: #fff; }
+  #bar { position: fixed; right: 16px; bottom: 14px; display: flex; gap: 10px; opacity: .85; z-index: 5; }
+  #bar button { font: inherit; font-size: 15px; padding: 8px 16px; border-radius: 99px; border: 1px solid #2f3a35; background: #18201c; color: #eef3f0; cursor: pointer; }
+  #bar.hide { display: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <div class="box">
+      <div class="phone"><iframe id="app" title="FamTO App" allow="microphone"></iframe></div>
+      <div class="lbl">App am Handy</div>
+    </div>
+    <div class="box">
+      <div class="screen"><iframe id="disp" title="FamTO Flur-Display"></iframe></div>
+      <div class="lbl">Display im Flur</div>
+    </div>
+  </div>
+</div>
+<div id="bar">
+  <button type="button" id="full">Vollbild</button>
+  <button type="button" id="reset">Beispieldaten neu</button>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var rot = Number(q.get('drehen')) || 0;
+  if (rot !== 90 && rot !== 270 && rot !== 180) rot = 0;
+
+  var app = document.getElementById('app'), disp = document.getElementById('disp');
+  app.src = './?demo';
+  disp.src = './?demo&v=hoch&r=5#/display/demo';
+
+  // Ältere Fernseher-Browser kennen „dvh“ nicht: dann normale Bildschirmhöhe nehmen; Testhinweis der Demo ausblenden
+  function patch(f) {
+    try {
+      var d = f.contentDocument; if (!d) return;
+      var css = '.demo-bar{display:none!important}';
+      if (!(window.CSS && CSS.supports && CSS.supports('height', '100dvh'))) css += '.screen{height:100vh}.wys.full,.wys.full.qm{height:100vh}.onb{min-height:100vh}';
+      var s = d.createElement('style'); s.textContent = css; d.head.appendChild(s);
+    } catch (e) { /* andere Adresse: nichts tun */ }
+  }
+  app.addEventListener('load', function () { patch(app); });
+  disp.addEventListener('load', function () { patch(disp); });
+
+  // Ganze Bühne passend skalieren (und bei Bedarf drehen)
+  var wrap = document.getElementById('wrap'), stage = document.getElementById('stage');
+  function fit() {
+    var w = stage.offsetWidth, h = stage.offsetHeight + 40;
+    var side = rot === 90 || rot === 270;
+    var W = side ? innerHeight : innerWidth, H = side ? innerWidth : innerHeight;
+    var k = Math.min(W / w, H / h);
+    stage.style.transform = 'scale(' + k + ')';
+    wrap.style.width = w * k + 'px'; wrap.style.height = h * k + 'px';
+    wrap.style.transform = 'rotate(' + rot + 'deg) translate(-50%, -50%)';
+  }
+  addEventListener('resize', fit); fit(); setTimeout(fit, 500);
+
+  document.getElementById('full').onclick = function () {
+    var el = document.documentElement, go = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (go) { try { var p = go.call(el); if (p && p.catch) p.catch(function () {}); } catch (e) { /* nicht unterstützt */ } }
+  };
+  document.getElementById('reset').onclick = function () {
+    try { localStorage.removeItem('familienkalender-demo-v1'); } catch (e) { /* egal */ }
+    location.reload();
+  };
+  // Knöpfe nach 15 Sekunden ausblenden; eine Bewegung holt sie zurück
+  var bar = document.getElementById('bar'), t;
+  function show() { bar.classList.remove('hide'); clearTimeout(t); t = setTimeout(function () { bar.classList.add('hide'); }, 15000); }
+  addEventListener('mousemove', show); addEventListener('keydown', show); show();
+})();
+</script>
+</body>
+</html>
