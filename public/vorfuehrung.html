@@ -33,11 +33,44 @@
   .w .phone > iframe { position: absolute; left: 26px; top: 74px; width: 408px; height: 700px; border-radius: 22px; background: transparent; z-index: 2;
     box-shadow: 0 8px 28px rgba(0,0,0,.35); }
   .sbar { display: flex; justify-content: space-between; padding: 22px 34px 0; font: 600 17px system-ui, sans-serif; color: #fff; }
-  .apps { position: absolute; left: 0; right: 0; top: 806px; display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 8px; padding: 0 30px; }
+  .apps { position: absolute; left: 0; right: 0; top: 852px; display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 8px; padding: 0 30px; }
   .apps i { display: block; width: 64px; height: 64px; border-radius: 18px; background: rgba(255,255,255,.22); }
   .apps i.fam { background: #fff url(icon-192.png) center / cover; }
   .apps span { display: grid; justify-items: center; gap: 6px; font: 13px system-ui, sans-serif; color: #fff; }
   .dock { position: absolute; left: 22px; right: 22px; bottom: 22px; height: 0; }
+
+  /* Nachbau des Android-Widgets (links, ?links=widget): Farben und Maße wie im Widget */
+  #wg { display: none; position: absolute; left: 22px; top: 66px; width: 416px; height: 768px; z-index: 2; box-sizing: border-box;
+    background: rgba(38,43,41,.95); border-radius: 30px; padding: 14px 16px 16px; color: #EEF3F0;
+    font: 16px/1.3 'Atkinson Hyperlegible', system-ui, sans-serif; display: none; flex-direction: column; overflow: hidden; }
+  .w #wg { display: flex; }
+  .w .phone > iframe { display: none; }
+  #wg .hd { display: flex; align-items: center; gap: 22px; padding: 4px 4px 12px; border-bottom: 1px solid #3A433E; }
+  #wg .hd b { flex: 1; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wg .hd svg { width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 2.2; }
+  #wg .bd { flex: 1; overflow: hidden; }
+  #wg .sec { padding: 12px 0 10px; border-bottom: 1px solid #3A433E; }
+  #wg h4 { margin: 0 0 8px; font-size: 17px; }
+  #wg .ev { display: grid; grid-template-columns: 4px 58px 22px 1fr; align-items: center; column-gap: 8px; margin: 4px 0 8px; }
+  #wg .ev i { align-self: stretch; border-radius: 2px; background: var(--c, #6b746f); }
+  #wg .ev time { font-weight: 700; font-size: 17px; padding-left: 6px; font-variant-numeric: tabular-nums; }
+  #wg .ev .lk svg { width: 16px; height: 16px; fill: none; stroke: #3BB273; stroke-width: 2.4; }
+  #wg .ev .t { min-width: 0; }
+  #wg .ev .t div { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wg .ev .t small { display: block; color: #9AA8A0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wg .ev.past time, #wg .ev.past .t div { color: #9AA8A0; }
+  #wg .none { color: #9AA8A0; font-size: 15px; margin: 2px 0 4px; }
+  #wg .pill { display: inline-block; min-width: 112px; text-align: center; box-sizing: border-box; padding: 6px 18px; border: 3px solid #2E9E5E; border-radius: 99px; font-weight: 700; font-size: 17px; margin: 2px 0 12px; }
+  #wg .msg { display: flex; gap: 8px; align-items: baseline; margin: 0 0 8px; font-size: 15px; }
+  #wg .msg em { font-style: normal; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; align-self: center; }
+  #wg .msg span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wg .msg small { color: #9AA8A0; font-size: 12px; }
+  #wg .ft { display: grid; grid-template-columns: 52px 1fr 52px; row-gap: 12px; align-items: center; padding-top: 6px; }
+  #wg .r { width: 46px; height: 46px; box-sizing: border-box; border-radius: 50%; border: 3px solid #2E9E5E; display: grid; place-items: center; font-weight: 800; font-size: 22px; position: relative; }
+  #wg .r.gold { border-color: #F2C230; background: #4a4226; color: #F2C230; justify-self: end; }
+  #wg .r.plus { justify-self: end; font-weight: 400; font-size: 30px; }
+  #wg .r sup { position: absolute; top: -8px; right: -8px; min-width: 20px; height: 20px; border-radius: 10px; background: #D9A441; color: #111; font-size: 12px; display: grid; place-items: center; }
+  #wg .kw { justify-self: center; padding: 6px 20px; border: 3px solid #2E9E5E; border-radius: 99px; font-weight: 800; font-size: 18px; }
   #bar { position: fixed; right: 16px; bottom: 14px; display: flex; gap: 10px; opacity: .85; z-index: 5; }
   #bar button { font: inherit; font-size: 15px; padding: 8px 16px; border-radius: 99px; border: 1px solid #2f3a35; background: #18201c; color: #eef3f0; cursor: pointer; }
   #bar.hide { display: none; }
@@ -49,6 +82,12 @@
     <div class="box">
       <div class="phone"><div class="home"><div class="sbar"><span id="clk"></span><span>▾ ◢ ▮</span></div>
         <div class="apps"><span><i></i>Telefon</span><span><i></i>Kamera</span><span><i class="fam"></i>FamTO</span><span><i></i>Galerie</span></div></div>
+        <div id="wg" aria-label="FamTO-Widget"><div class="hd"><b id="wgd"></b>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M3.5 11.5 12 4l8.5 7.5M6 10v9.5h12V10"/></svg></div>
+          <div class="bd" id="wgb"><div class="none" style="padding-top:14px">Lädt …</div></div>
+          <div class="ft"><span class="r">€</span><span></span><span class="r gold">✦</span>
+            <span class="r" id="wgbd">B</span><span class="kw">KW</span><span class="r plus">+</span></div></div>
         <iframe id="app" title="FamTO App" allow="microphone"></iframe></div>
       <div class="lbl" id="lbl">App am Handy</div>
     </div>
@@ -97,15 +136,15 @@
   if (token) {
     // Echte Daten: Demo-Merker dieses Tabs löschen, sonst bliebe die App in der Beispielfamilie
     try { sessionStorage.removeItem('famto-demo'); } catch (e) { /* egal */ }
-    app.src = './';
+    if (!widget) app.src = './';
     disp.src = './?v=hoch&r=10#/display/' + token;
     document.getElementById('reset').style.display = 'none';
   } else {
-    app.src = './?demo';
+    if (!widget) app.src = './?demo';
     disp.src = './?demo&v=hoch&r=5#/display/demo';
   }
-  // Widget links: die Widget-Ansicht über dasselbe Token (mit dem persönlichen Widget-Token also inkl. eigener privater Termine)
-  if (widget) app.src = disp.src;
+  // Widget links: Nachbau unten, die App wird dann gar nicht geladen (spart Speicher am Fernseher)
+
 
   // Ältere Fernseher-Browser kennen „dvh“ nicht: dann normale Bildschirmhöhe nehmen; Testhinweis der Demo ausblenden
   function patch(f) {
@@ -127,6 +166,89 @@
   }
   app.addEventListener('load', function () { patch(app); });
   disp.addEventListener('load', function () { patch(disp); });
+
+
+  // ---------- Widget-Nachbau: liest dieselben Daten wie das Display (mit Widget-Token inkl. eigener privater Termine) ----------
+  if (widget) {
+    var WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], WL = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+    var MS = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'];
+    var ML = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var iso = function (d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+    var hm = function (m) { return p2(Math.floor(m / 60) % 24) + ':' + p2(m % 60); };
+    var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    var render = function (f) {
+      if (!f || !f.family) { document.getElementById('wgb').innerHTML = '<div class="none" style="padding-top:14px">Keine Daten. Ist das Token richtig?</div>'; return; }
+      var now = new Date(), t0 = iso(now), nowMin = now.getHours() * 60 + now.getMinutes();
+      var s = f.family.settings || {}, mem = f.members || [];
+      var col = function (id) { for (var i = 0; i < mem.length; i++) if (mem[i].id === id) return mem[i].color; return '#6b746f'; };
+      var nm = function (id) { for (var i = 0; i < mem.length; i++) if (mem[i].id === id) return mem[i].name; return ''; };
+      document.getElementById('wgd').textContent = WD[now.getDay()] + ', ' + now.getDate() + '. ' + MS[now.getMonth()];
+      var html = '';
+      for (var k = 0; k < 2; k++) {
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k), ds = iso(d);
+        var evs = (f.events || []).filter(function (e) { return e.date <= ds && ds <= (e.end_date || e.date); })
+          .sort(function (a, b) { return a.all_day === b.all_day ? a.start_min - b.start_min : a.all_day ? -1 : 1; });
+        html += '<div class="sec"><h4>' + (k === 0 ? 'Heute' : 'Morgen · ' + WD[d.getDay()] + ' ' + d.getDate() + '. ' + ML[d.getMonth()]) + '</h4>';
+        if (!evs.length) html += '<div class="none">Keine Termine</div>';
+        evs.forEach(function (e) {
+          var past = k === 0 && !e.all_day && e.end_min <= nowMin;
+          if (past && s.pastMode === 'hide') return;
+          var sub = [e.place, e.driver ? nm(e.driver) + ' fährt' : ''].filter(Boolean).join(' · ');
+          html += '<div class="ev' + (past ? ' past' : '') + '" style="--c:' + (e.persons && e.persons.length ? col(e.persons[0]) : '#6b746f') + '"><i></i>'
+            + '<time>' + (e.all_day ? 'ganzt.' : hm(e.start_min)) + '</time><span class="lk">' + (e.vis && e.vis !== 'family' ? LOCK : '') + '</span>'
+            + '<span class="t"><div>' + esc(e.title) + '</div>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></div>';
+        });
+        html += '</div>';
+      }
+      var ttl = (s.ttlHours || 48) * 60;
+      var msgs = (f.messages || []).filter(function (m) { return !m.done && (m.pinned || (Date.now() - new Date(m.created_at).getTime()) / 60000 < ttl); });
+      html += '<div class="sec"><span class="pill">Board</span>';
+      if (!msgs.length) html += '<div class="none">Keine Nachrichten</div>';
+      msgs.slice(0, 4).forEach(function (m) {
+        html += '<div class="msg" style="--c:' + col(m.from_member) + '"><em>' + esc((nm(m.from_member) || '?').charAt(0)) + '</em><span>' + esc(m.text) + '</span><small>' + esc(nm(m.from_member)) + '</small></div>';
+      });
+      html += '</div><div class="sec" style="border:0"><span class="pill">Chat</span></div>';
+      document.getElementById('wgb').innerHTML = html;
+      // Geburtstag: Zahl am B = Tage bis zum nächsten (wie im Widget)
+      var best = null, y = now.getFullYear(), today0 = new Date(y, now.getMonth(), now.getDate());
+      (f.birthdays || []).forEach(function (b) {
+        var n = new Date(y, b.month - 1, b.day); if (n < today0) n = new Date(y + 1, b.month - 1, b.day);
+        var days = Math.round((n - today0) / 864e5); if (best === null || days < best) best = days;
+      });
+      var lead = s.bdLead == null ? 7 : s.bdLead;
+      document.getElementById('wgbd').innerHTML = 'B' + (best !== null && lead > 0 && best <= lead ? '<sup>' + (best === 0 ? '🎂' : best) + '</sup>' : '');
+    };
+    var demoFeed = function () {
+      try { var st = JSON.parse(localStorage.getItem('familienkalender-demo-v1') || 'null'); if (!st || !st.snap) return null; var sn = st.snap;
+        return { family: sn.family, members: sn.members, messages: sn.messages, birthdays: sn.birthdays,
+          events: (sn.events || []).filter(function (e) { return e.vis === 'family' || e.owner === sn.me; }) };
+      } catch (e) { return null; }
+    };
+    if (!token) {
+      var dl = function () { var f = demoFeed(); if (f) render(f); };
+      setTimeout(dl, 1500); setInterval(dl, 30000); addEventListener('storage', dl);
+    } else {
+      // Server-Adresse und öffentlichen Schlüssel aus der veröffentlichten App lesen (stehen dort ohnehin offen drin)
+      var cfg = null;
+      var getCfg = function () {
+        if (cfg) return Promise.resolve(cfg);
+        return fetch('./').then(function (r) { return r.text(); }).then(function (h) {
+          var src = (h.match(/assets\/index-[\w-]+\.js/) || [])[0]; return fetch('./' + src);
+        }).then(function (r) { return r.text(); }).then(function (js) {
+          var u = (js.match(/https:\/\/[a-z0-9]+\.supabase\.co/) || [])[0], k = (js.match(/eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+/) || [])[0];
+          if (!u || !k) throw new Error('Kein Server gefunden'); cfg = { u: u, k: k }; return cfg;
+        });
+      };
+      var load = function () {
+        getCfg().then(function (c) {
+          return fetch(c.u + '/rest/v1/rpc/display_feed', { method: 'POST', headers: { apikey: c.k, Authorization: 'Bearer ' + c.k, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token }) });
+        }).then(function (r) { return r.json(); }).then(render).catch(function () { /* nächster Versuch beim nächsten Takt */ });
+      };
+      load(); setInterval(load, 30000);
+    }
+  }
 
   // Ganze Bühne passend skalieren (und bei Bedarf drehen)
   var wrap = document.getElementById('wrap'), stage = document.getElementById('stage');
